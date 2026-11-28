@@ -1126,9 +1126,25 @@ export class CharacterTools {
         formattedItem.attunement = item.system.attunement;
       }
 
-      // System-specific inline fields (e.g. SR3 skill ratings, weapon stats)
+      // System-specific inline fields (e.g. SR3 skill ratings, weapon stats). The item's
+      // own id, name and type always win: a spell's system.type ("Mana") must not replace
+      // type "spell". An adapter error drops that item's extra fields instead of failing
+      // the whole character.
       if (adapter?.formatItemDetails) {
-        Object.assign(formattedItem, adapter.formatItemDetails(item));
+        try {
+          const details = adapter.formatItemDetails(item);
+          if (details && typeof details === 'object' && !Array.isArray(details)) {
+            for (const [key, value] of Object.entries(details)) {
+              if (key === 'id' || key === 'name' || key === 'type') continue;
+              formattedItem[key] = value;
+            }
+          }
+        } catch (error) {
+          this.logger.warn('System adapter formatItemDetails failed; using generic item fields', {
+            item: item?.name,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
       }
 
       return formattedItem;
