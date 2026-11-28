@@ -147,7 +147,9 @@ export interface SystemAdapter {
   /**
    * Return extra per-item fields to inline in get-character's item list
    * (e.g. skill rating, weapon damage), so callers need not fetch each item
-   * via get-character-entity. Optional; merged over the generic fields.
+   * via get-character-entity. Optional; merged over the generic fields, except
+   * that the item's own id, name and type are never overwritten. If it throws,
+   * that item keeps only its generic fields.
    *
    * @param item - Raw item data ({ id, name, type, system })
    */

@@ -1,3 +1,11 @@
+## Unreleased
+
+### Internal
+
+- **`formatItemDetails` adapter hook** (#133) — a system adapter can add system-specific fields to each item in `get-character`, such as skill ratings or weapon damage, so callers don't need a `get-character-entity` call per item. No built-in adapter uses it yet. An item's own id, name and type can't be overwritten, and an adapter error only drops that item's extra fields.
+
+- **Windows installer build** (#134) — the bundled Node.js is now unpacked with Windows' built-in `tar`, after a GitHub runner image update broke `Expand-Archive` under Windows PowerShell 5.1
+
 ## v0.8.6 (2026-11-04)
 
 ### New Features

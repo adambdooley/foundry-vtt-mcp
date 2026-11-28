@@ -23,6 +23,33 @@ describe('CharacterTools.formatItems with adapter.formatItemDetails', () => {
     expect(out[1]).toEqual({ id: 'b', name: 'Rope', type: 'gear', quantity: 2 });
   });
 
+  it('never lets the hook overwrite the item id, name or type', () => {
+    const adapter: any = {
+      formatItemDetails: () => ({ id: 'x', name: 'Renamed', type: 'Mana', force: 3 }),
+    };
+    const out = (makeTools() as any).formatItems(items, adapter);
+    expect(out[0]).toEqual({ id: 'a', name: 'Pistols', type: 'skill', force: 3 });
+  });
+
+  it('keeps generic fields for an item whose hook throws, without failing the rest', () => {
+    const tools = makeTools();
+    const adapter: any = {
+      formatItemDetails: (item: any) => {
+        if (item.type === 'skill') throw new Error('bad item');
+        return { extra: true };
+      },
+    };
+    const out = (tools as any).formatItems(items, adapter);
+    expect(out[0]).toEqual({ id: 'a', name: 'Pistols', type: 'skill' });
+    expect(out[1]).toEqual({ id: 'b', name: 'Rope', type: 'gear', quantity: 2, extra: true });
+  });
+
+  it('ignores a hook result that is not an object', () => {
+    const adapter: any = { formatItemDetails: () => 'oops' };
+    const out = (makeTools() as any).formatItems(items, adapter);
+    expect(out[0]).toEqual({ id: 'a', name: 'Pistols', type: 'skill' });
+  });
+
   it('keeps the generic shape when the adapter has no hook', () => {
     const out = (makeTools() as any).formatItems(items, {});
     expect(out[0]).toEqual({ id: 'a', name: 'Pistols', type: 'skill' });
