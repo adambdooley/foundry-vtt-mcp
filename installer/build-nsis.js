@@ -101,17 +101,43 @@ function downloadAndExtractNode() {
   ensureDir(nodeExtractPath);
 
   try {
-    execSync(
-      `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Path '${nodeZipPath}' -DestinationPath '${nodeExtractPath}' -Force"`,
+    // Windows' own tar.exe (bsdtar, Windows 10+) unpacks zips without PowerShell. It is
+    // called by full path because Git for Windows also puts GNU tar on PATH, and GNU tar
+    // can't read zips. Expand-Archive is kept as the fallback: under Windows PowerShell 5.1
+    // it broke on the GitHub windows-2025 runner image from late November 2026 ("Cannot
+    // find an overload for ExtractToDirectory").
+    const systemTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    const extractors = [
+      fs.existsSync(systemTar) && {
+        name: 'tar',
+        cmd: `"${systemTar}" -xf "${nodeZipPath}" -C "${nodeExtractPath}"`,
+      },
       {
-        stdio: 'inherit',
-      }
-    );
+        name: 'Expand-Archive',
+        cmd: `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Path '${nodeZipPath}' -DestinationPath '${nodeExtractPath}' -Force"`,
+      },
+    ].filter(Boolean);
 
-    const extractedItems = fs.readdirSync(nodeExtractPath);
-    const nodeDir = extractedItems.find(
-      item => item.startsWith('node-') && item.includes('win-x64')
-    );
+    const findNodeDir = () =>
+      fs
+        .readdirSync(nodeExtractPath)
+        .find(item => item.startsWith('node-') && item.includes('win-x64'));
+
+    let nodeDir;
+    for (const { name, cmd } of extractors) {
+      try {
+        execSync(cmd, { stdio: 'inherit' });
+      } catch (error) {
+        console.warn(`   ⚠️  ${name} failed: ${error.message}`);
+        continue;
+      }
+      nodeDir = findNodeDir();
+      if (nodeDir) {
+        console.log(`   ✓ Extracted with ${name}`);
+        break;
+      }
+      console.warn(`   ⚠️  ${name} ran but left no Node.js directory`);
+    }
 
     if (!nodeDir) {
       throw new Error('Node.js directory not found after extraction');
