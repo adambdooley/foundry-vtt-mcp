@@ -2,6 +2,177 @@ import { z } from 'zod';
 import { FoundryClient } from '../foundry-client.js';
 import { Logger } from '../logger.js';
 
+const GRID_TYPES = [
+  'square',
+  'gridless',
+  'hex-odd-rows',
+  'hex-even-rows',
+  'hex-odd-columns',
+  'hex-even-columns',
+] as const;
+
+const WALL_TYPES = ['normal', 'terrain', 'invisible', 'ethereal', 'door', 'secret-door'] as const;
+const DOOR_STATES = ['closed', 'open', 'locked'] as const;
+const COORDINATE_UNITS = ['grid', 'pixels'] as const;
+
+/** Upper bounds so a single call can't flood a scene. */
+const MAX_WALL_SEGMENTS = 1000;
+const MAX_LIGHTS = 200;
+
+const sceneSettingsSchema = {
+  background_image: z.string().min(1).nullable().optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  padding: z.number().min(0).max(0.5).optional(),
+  background_color: z.string().optional(),
+  background_offset_x: z.number().int().optional(),
+  background_offset_y: z.number().int().optional(),
+  grid_type: z.enum(GRID_TYPES).optional(),
+  grid_size: z.number().int().min(20).optional(),
+  grid_distance: z.number().positive().optional(),
+  grid_units: z.string().optional(),
+  grid_color: z.string().optional(),
+  grid_alpha: z.number().min(0).max(1).optional(),
+  token_vision: z.boolean().optional(),
+  darkness: z.number().min(0).max(1).optional(),
+  global_light: z.boolean().optional(),
+  navigation: z.boolean().optional(),
+};
+
+const createSceneSchema = z.object({
+  name: z.string().min(1),
+  folder: z.string().min(1).optional(),
+  activate: z.boolean().default(false),
+  ...sceneSettingsSchema,
+});
+
+const updateSceneSchema = z.object({
+  scene_identifier: z.string().min(1),
+  name: z.string().min(1).optional(),
+  ...sceneSettingsSchema,
+});
+
+const pointSchema = z.tuple([z.number(), z.number()]);
+
+const addWallsSchema = z.object({
+  scene_identifier: z.string().min(1),
+  units: z.enum(COORDINATE_UNITS).default('grid'),
+  clear_existing: z.boolean().default(false),
+  walls: z
+    .array(
+      z.object({
+        points: z.array(pointSchema).min(2),
+        closed: z.boolean().default(false),
+        type: z.enum(WALL_TYPES).default('normal'),
+        door_state: z.enum(DOOR_STATES).optional(),
+      })
+    )
+    .min(1),
+});
+
+const addLightsSchema = z.object({
+  scene_identifier: z.string().min(1),
+  units: z.enum(COORDINATE_UNITS).default('grid'),
+  clear_existing: z.boolean().default(false),
+  lights: z
+    .array(
+      z.object({
+        x: z.number(),
+        y: z.number(),
+        bright: z.number().min(0).default(0),
+        dim: z.number().min(0),
+        color: z.string().optional(),
+        alpha: z.number().min(0).max(1).optional(),
+        animation: z.string().optional(),
+        animation_speed: z.number().int().min(0).max(10).optional(),
+        animation_intensity: z.number().int().min(0).max(10).optional(),
+        hidden: z.boolean().optional(),
+      })
+    )
+    .min(1)
+    .max(MAX_LIGHTS),
+});
+
+/** Number of straight segments a wall polyline expands into. */
+function countWallSegments(walls: z.infer<typeof addWallsSchema>['walls']): number {
+  return walls.reduce((sum, w) => sum + (w.points.length - 1) + (w.closed ? 1 : 0), 0);
+}
+
+/** JSON-schema properties shared by create-scene and update-scene. */
+const sceneSettingsProperties = {
+  background_image: {
+    type: ['string', 'null'],
+    description:
+      'Background image path relative to the Foundry Data folder, e.g. "maps/swamp/river.jpg". ' +
+      'On create-scene, width and height default to the image size. null removes the background (update-scene only).',
+  },
+  width: {
+    type: 'integer',
+    description: 'Scene width in pixels (defaults to the background image width)',
+  },
+  height: {
+    type: 'integer',
+    description: 'Scene height in pixels (defaults to the background image height)',
+  },
+  padding: {
+    type: 'number',
+    description: 'Padding around the scene as a fraction of its size, 0 to 0.5',
+  },
+  background_color: { type: 'string', description: 'Background colour, e.g. "#000000"' },
+  background_offset_x: {
+    type: 'integer',
+    description:
+      'Shift the background image horizontally by this many pixels to line it up with the grid',
+  },
+  background_offset_y: {
+    type: 'integer',
+    description:
+      'Shift the background image vertically by this many pixels to line it up with the grid',
+  },
+  grid_type: { type: 'string', enum: [...GRID_TYPES], description: 'Grid shape' },
+  grid_size: {
+    type: 'integer',
+    description:
+      'Size of one grid space in pixels. For a map image with a known grid, image width / squares across.',
+  },
+  grid_distance: { type: 'number', description: 'Distance one grid space represents, e.g. 5' },
+  grid_units: { type: 'string', description: 'Distance units, e.g. "ft" or "m"' },
+  grid_color: { type: 'string', description: 'Grid line colour, e.g. "#000000"' },
+  grid_alpha: {
+    type: 'number',
+    description:
+      "Grid line opacity 0-1. Use 0 to hide Foundry's grid when the map image has a grid drawn on it.",
+  },
+  token_vision: {
+    type: 'boolean',
+    description:
+      'Whether tokens only see what their vision allows (needs walls and lights to be useful)',
+  },
+  darkness: { type: 'number', description: 'Darkness level 0 (day) to 1 (night)' },
+  global_light: {
+    type: 'boolean',
+    description: 'Global illumination: lights the whole scene regardless of light sources',
+  },
+  navigation: { type: 'boolean', description: 'Show the scene in the top navigation bar' },
+};
+
+const COORDINATE_HELP =
+  'With units "grid" (the default), coordinates are measured in grid spaces from the top-left corner ' +
+  'of the map: [0, 0] is the top-left corner, [3, 2] is the grid intersection 3 spaces right and 2 down, ' +
+  'and 3.5 is the middle of the 4th column. Fractions are allowed. With units "pixels", coordinates are ' +
+  'pixels from the top-left corner of the map image (padding is added automatically).';
+
+const ADD_WALLS_HELP =
+  'Add walls and doors to a scene. Each wall is a polyline: a list of points joined by straight segments ' +
+  '(set closed to also join the last point back to the first, e.g. to outline a hut). ' +
+  'Types: "normal" blocks movement, sight, light and sound; "terrain" blocks sight beyond the first wall ' +
+  '(bushes, reeds); "invisible" blocks movement only; "ethereal" blocks sight but not movement; ' +
+  '"door" and "secret-door" are single-segment doors.';
+
+const ADD_LIGHTS_HELP =
+  'Add light sources (lanterns, torches, campfires) to a scene. bright and dim are radii in the ' +
+  "scene's grid distance units (e.g. feet).";
+
 export interface SceneToolsOptions {
   foundryClient: FoundryClient;
   logger: Logger;
@@ -72,7 +243,212 @@ export class SceneTools {
           required: ['scene_identifier'],
         },
       },
+      {
+        name: 'create-scene',
+        description:
+          'Create a new scene from a battle map image: background, size, grid, vision and lighting. ' +
+          'Width and height default to the image size. The scene is not activated for players unless activate is true. ' +
+          'Use add-walls and add-lights afterwards to add walls, doors and light sources.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'Scene name' },
+            folder: {
+              type: 'string',
+              description:
+                'Scene folder name or ID (created if a folder with that name does not exist)',
+            },
+            activate: {
+              type: 'boolean',
+              description: 'Activate the scene for all players after creating it (default: false)',
+              default: false,
+            },
+            ...sceneSettingsProperties,
+          },
+          required: ['name'],
+        },
+      },
+      {
+        name: 'update-scene',
+        description:
+          'Change settings of an existing scene: name, background image, size, grid, vision, darkness and lighting. ' +
+          'Only the fields passed are changed.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            scene_identifier: { type: 'string', description: 'Scene ID or exact name' },
+            name: { type: 'string', description: 'New scene name' },
+            ...sceneSettingsProperties,
+          },
+          required: ['scene_identifier'],
+        },
+      },
+      {
+        name: 'add-walls',
+        description: `${ADD_WALLS_HELP} ${COORDINATE_HELP} At most ${MAX_WALL_SEGMENTS} segments per call.`,
+        inputSchema: {
+          type: 'object',
+          properties: {
+            scene_identifier: { type: 'string', description: 'Scene ID or exact name' },
+            units: {
+              type: 'string',
+              enum: [...COORDINATE_UNITS],
+              description: 'Coordinate units (default: grid)',
+              default: 'grid',
+            },
+            clear_existing: {
+              type: 'boolean',
+              description: 'Delete all existing walls on the scene first (default: false)',
+              default: false,
+            },
+            walls: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  points: {
+                    type: 'array',
+                    items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                    minItems: 2,
+                    description: 'Points [x, y] joined in order by wall segments',
+                  },
+                  closed: {
+                    type: 'boolean',
+                    description: 'Also join the last point back to the first (default: false)',
+                    default: false,
+                  },
+                  type: {
+                    type: 'string',
+                    enum: [...WALL_TYPES],
+                    description: 'Wall type (default: normal)',
+                    default: 'normal',
+                  },
+                  door_state: {
+                    type: 'string',
+                    enum: [...DOOR_STATES],
+                    description: 'Initial state for door and secret-door walls (default: closed)',
+                  },
+                },
+                required: ['points'],
+              },
+            },
+          },
+          required: ['scene_identifier', 'walls'],
+        },
+      },
+      {
+        name: 'add-lights',
+        description: `${ADD_LIGHTS_HELP} ${COORDINATE_HELP} At most ${MAX_LIGHTS} lights per call.`,
+        inputSchema: {
+          type: 'object',
+          properties: {
+            scene_identifier: { type: 'string', description: 'Scene ID or exact name' },
+            units: {
+              type: 'string',
+              enum: [...COORDINATE_UNITS],
+              description: 'Coordinate units for x and y (default: grid)',
+              default: 'grid',
+            },
+            clear_existing: {
+              type: 'boolean',
+              description: 'Delete all existing lights on the scene first (default: false)',
+              default: false,
+            },
+            lights: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  x: { type: 'number', description: 'Light centre x' },
+                  y: { type: 'number', description: 'Light centre y' },
+                  bright: { type: 'number', description: 'Bright light radius (default: 0)' },
+                  dim: { type: 'number', description: 'Dim light radius' },
+                  color: { type: 'string', description: 'Light colour, e.g. "#ff9933"' },
+                  alpha: { type: 'number', description: 'Colour intensity 0-1' },
+                  animation: {
+                    type: 'string',
+                    description: 'Animation type, e.g. "torch", "flame", "pulse", "fog"',
+                  },
+                  animation_speed: { type: 'integer', description: 'Animation speed 0-10' },
+                  animation_intensity: { type: 'integer', description: 'Animation intensity 0-10' },
+                  hidden: {
+                    type: 'boolean',
+                    description: 'Create the light switched off (hidden)',
+                  },
+                },
+                required: ['x', 'y', 'dim'],
+              },
+            },
+          },
+          required: ['scene_identifier', 'lights'],
+        },
+      },
     ];
+  }
+
+  async handleCreateScene(args: any): Promise<any> {
+    const parsed = createSceneSchema.parse(args);
+    if (parsed.background_image === null) {
+      throw new Error('background_image cannot be null when creating a scene; omit it instead');
+    }
+    this.logger.info('Creating scene', { name: parsed.name });
+    return this.forward('create-scene', parsed, 'create scene');
+  }
+
+  async handleUpdateScene(args: any): Promise<any> {
+    const parsed = updateSceneSchema.parse(args);
+    const { scene_identifier, ...changes } = parsed;
+    if (Object.keys(changes).length === 0) {
+      throw new Error('Nothing to update: pass at least one scene setting');
+    }
+    this.logger.info('Updating scene', { scene_identifier });
+    return this.forward('update-scene', parsed, 'update scene');
+  }
+
+  async handleAddWalls(args: any): Promise<any> {
+    const parsed = addWallsSchema.parse(args);
+    const segments = countWallSegments(parsed.walls);
+    if (segments > MAX_WALL_SEGMENTS) {
+      throw new Error(
+        `Too many wall segments (${segments}); at most ${MAX_WALL_SEGMENTS} per call`
+      );
+    }
+    for (const wall of parsed.walls) {
+      const isDoor = wall.type === 'door' || wall.type === 'secret-door';
+      if (isDoor && (wall.points.length !== 2 || wall.closed)) {
+        throw new Error('A door must be a single segment: exactly two points and closed false');
+      }
+      if (!isDoor && wall.door_state) {
+        throw new Error('door_state only applies to door and secret-door walls');
+      }
+    }
+    this.logger.info('Adding walls', { scene_identifier: parsed.scene_identifier, segments });
+    return this.forward('add-walls', parsed, 'add walls');
+  }
+
+  async handleAddLights(args: any): Promise<any> {
+    const parsed = addLightsSchema.parse(args);
+    for (const light of parsed.lights) {
+      if (light.bright > light.dim) {
+        throw new Error("A light's bright radius cannot be larger than its dim radius");
+      }
+    }
+    this.logger.info('Adding lights', {
+      scene_identifier: parsed.scene_identifier,
+      count: parsed.lights.length,
+    });
+    return this.forward('add-lights', parsed, 'add lights');
+  }
+
+  private async forward(query: string, data: any, action: string): Promise<any> {
+    try {
+      return await this.foundryClient.query(`foundry-mcp-bridge.${query}`, data);
+    } catch (error) {
+      this.logger.error(`Failed to ${action}`, error);
+      throw new Error(
+        `Failed to ${action}: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    }
   }
 
   async handleGetCurrentScene(args: any): Promise<any> {
