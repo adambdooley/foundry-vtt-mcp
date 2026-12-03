@@ -39,7 +39,7 @@ describe('scene setup tool definitions', () => {
   });
 
   it('requires a name for create-scene and a scene for the others', () => {
-    expect(definition('create-scene').inputSchema.required).toEqual(['name']);
+    expect(definition('create-scene').inputSchema.required).toEqual(['name', 'token_vision']);
     expect(definition('update-scene').inputSchema.required).toEqual(['scene_identifier']);
     expect(definition('add-walls').inputSchema.required).toEqual(['scene_identifier', 'walls']);
     expect(definition('add-lights').inputSchema.required).toEqual(['scene_identifier', 'lights']);
@@ -54,24 +54,36 @@ describe('create-scene', () => {
       name: 'Swamp River',
       background_image: 'maps/swamp/river.jpg',
       grid_size: 140,
+      token_vision: true,
     });
 
     expect(query).toHaveBeenCalledWith('foundry-mcp-bridge.create-scene', {
       name: 'Swamp River',
       background_image: 'maps/swamp/river.jpg',
       grid_size: 140,
+      token_vision: true,
       activate: false,
     });
+  });
+
+  it('requires an explicit token vision choice', async () => {
+    const { tools, query } = makeTools();
+    await expect(tools.handleCreateScene({ name: 'A' })).rejects.toThrow(/ask the GM/);
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('rejects a null background and bad values', async () => {
     const { tools, query } = makeTools();
 
-    await expect(tools.handleCreateScene({ name: 'A', background_image: null })).rejects.toThrow(
-      /cannot be null/
-    );
-    await expect(tools.handleCreateScene({ name: 'A', grid_type: 'triangle' })).rejects.toThrow();
-    await expect(tools.handleCreateScene({ name: 'A', darkness: 2 })).rejects.toThrow();
+    await expect(
+      tools.handleCreateScene({ name: 'A', background_image: null, token_vision: true })
+    ).rejects.toThrow(/cannot be null/);
+    await expect(
+      tools.handleCreateScene({ name: 'A', grid_type: 'triangle', token_vision: true })
+    ).rejects.toThrow();
+    await expect(
+      tools.handleCreateScene({ name: 'A', darkness: 2, token_vision: true })
+    ).rejects.toThrow();
     expect(query).not.toHaveBeenCalled();
   });
 });

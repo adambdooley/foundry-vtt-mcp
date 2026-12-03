@@ -44,6 +44,12 @@ const createSceneSchema = z.object({
   folder: z.string().min(1).optional(),
   activate: z.boolean().default(false),
   ...sceneSettingsSchema,
+  // Required: left to Foundry's default, a battle map can end up without vision.
+  token_vision: z.boolean({
+    required_error:
+      'token_vision is required: on for battle maps with walls/lights, off for world maps or ' +
+      'handouts; if the scene type is unclear, ask the GM',
+  }),
 });
 
 const updateSceneSchema = z.object({
@@ -146,7 +152,8 @@ const sceneSettingsProperties = {
   token_vision: {
     type: 'boolean',
     description:
-      'Whether tokens only see what their vision allows (needs walls and lights to be useful)',
+      'Whether tokens only see what their vision allows (needs walls and lights to be useful). ' +
+      'On for battle maps, off for world maps and handouts; ask the GM if unsure.',
   },
   darkness: { type: 'number', description: 'Darkness level 0 (day) to 1 (night)' },
   global_light: {
@@ -248,7 +255,10 @@ export class SceneTools {
         description:
           'Create a new scene from a battle map image: background, size, grid, vision and lighting. ' +
           'Width and height default to the image size. The scene is not activated for players unless activate is true. ' +
-          'Use add-walls and add-lights afterwards to add walls, doors and light sources.',
+          'Use add-walls and add-lights afterwards to add walls, doors and light sources. ' +
+          'token_vision is required: decide it from the kind of scene (on for battle maps with ' +
+          'walls or lights, off for world/region maps, handouts or theatre-of-mind backdrops) and ' +
+          'ask the GM when the kind of scene is unclear.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -265,7 +275,7 @@ export class SceneTools {
             },
             ...sceneSettingsProperties,
           },
-          required: ['name'],
+          required: ['name', 'token_vision'],
         },
       },
       {

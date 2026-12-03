@@ -8,6 +8,7 @@
   - On Foundry v14 both tools write the background image and colour to the scene's first Level (where v14 keeps them), on v13 to the Scene.
   - `add-walls`: walls and doors as polylines (`closed` outlines a shape), with types normal, terrain, invisible, ethereal, door and secret-door, and door states. Coordinates are grid spaces from the map's top-left corner, or image pixels; scene padding is added automatically and points outside the map are refused. Up to 1000 segments per call.
   - `add-lights`: ambient lights with bright/dim radius in grid distance units, colour, intensity and animation. Up to 200 lights per call.
+  - `create-scene` requires an explicit `token_vision` choice (on for battle maps, off for world maps and handouts), since Foundry's default can leave a battle map without vision.
   - All four need Allow Write Operations. `clear_existing` on `add-walls` / `add-lights` deletes the scene's existing walls or lights first.
 
 ### Internal
