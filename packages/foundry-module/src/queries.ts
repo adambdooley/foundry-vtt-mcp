@@ -52,6 +52,7 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.update-scene`] = this.handleUpdateScene.bind(this);
     CONFIG.queries[`${modulePrefix}.add-walls`] = this.handleAddWalls.bind(this);
     CONFIG.queries[`${modulePrefix}.add-lights`] = this.handleAddLights.bind(this);
+    CONFIG.queries[`${modulePrefix}.add-drawings`] = this.handleAddDrawings.bind(this);
     CONFIG.queries[`${modulePrefix}.manage-playlists`] = this.handleManagePlaylists.bind(this);
     CONFIG.queries[`${modulePrefix}.control-playlist`] = this.handleControlPlaylist.bind(this);
 
@@ -1266,6 +1267,17 @@ export class QueryHandlers {
       throw new Error('scene_identifier and lights are required');
     }
     return await this.dataAccess.addLights(data);
+  }
+
+  private async handleAddDrawings(data: any): Promise<any> {
+    const gmCheck = this.validateGMAccess();
+    if (!gmCheck.allowed) {
+      return { error: 'Access denied', success: false };
+    }
+    if (!data?.scene_identifier || !Array.isArray(data?.drawings)) {
+      throw new Error('scene_identifier and drawings are required');
+    }
+    return await this.dataAccess.addDrawings(data);
   }
 
   private async handleManagePlaylists(data: any): Promise<any> {

@@ -18,6 +18,8 @@ const COORDINATE_UNITS = ['grid', 'pixels'] as const;
 /** Upper bounds so a single call can't flood a scene. */
 const MAX_WALL_SEGMENTS = 1000;
 const MAX_LIGHTS = 200;
+const MAX_DRAWINGS = 200;
+const DRAWING_SHAPES = ['rectangle', 'ellipse', 'polygon', 'text'] as const;
 
 const sceneSettingsSchema = {
   background_image: z.string().min(1).nullable().optional(),
@@ -97,6 +99,37 @@ const addLightsSchema = z.object({
     )
     .min(1)
     .max(MAX_LIGHTS),
+});
+
+const addDrawingsSchema = z.object({
+  scene_identifier: z.string().min(1),
+  units: z.enum(COORDINATE_UNITS).default('grid'),
+  clear_existing: z.boolean().default(false),
+  drawings: z
+    .array(
+      z
+        .object({
+          shape: z.enum(DRAWING_SHAPES).default('rectangle'),
+          x: z.number().optional(),
+          y: z.number().optional(),
+          width: z.number().positive().optional(),
+          height: z.number().positive().optional(),
+          points: z.array(pointSchema).min(3).optional(),
+          fill_color: z.string().optional(),
+          fill_alpha: z.number().min(0).max(1).optional(),
+          stroke_color: z.string().optional(),
+          stroke_width: z.number().int().min(0).max(64).optional(),
+          stroke_alpha: z.number().min(0).max(1).optional(),
+          text: z.string().optional(),
+          font_size: z.number().int().min(8).max(256).optional(),
+          text_color: z.string().optional(),
+          hidden: z.boolean().optional(),
+          locked: z.boolean().optional(),
+        })
+        .strict()
+    )
+    .min(1)
+    .max(MAX_DRAWINGS),
 });
 
 /** Number of straight segments a wall polyline expands into. */
@@ -179,6 +212,15 @@ const ADD_WALLS_HELP =
 const ADD_LIGHTS_HELP =
   'Add light sources (lanterns, torches, campfires) to a scene. bright and dim are radii in the ' +
   "scene's grid distance units (e.g. feet).";
+
+const ADD_DRAWINGS_HELP =
+  'Add Foundry drawings (the same objects as the Drawing tools in the scene controls, editable by ' +
+  'hand afterwards) to a scene: buildings and their floors, marked areas (a door, a trap, difficult ' +
+  'terrain), labels. Shapes: "rectangle" and "ellipse" take x, y (top-left corner), width and height; ' +
+  '"polygon" takes points (at least 3, closed automatically); "text" is a label in a box at x, y with ' +
+  'width and height. Give fill_color for a filled shape (fill_alpha default 0.5); the outline uses ' +
+  'stroke_color and stroke_width in pixels (default 4; 0 for none). text is drawn in the middle of any ' +
+  'shape. Drawings do not block movement or sight: add walls and doors with add-walls.';
 
 export interface SceneToolsOptions {
   foundryClient: FoundryClient;
@@ -393,6 +435,64 @@ export class SceneTools {
           required: ['scene_identifier', 'lights'],
         },
       },
+      {
+        name: 'add-drawings',
+        description: `${ADD_DRAWINGS_HELP} ${COORDINATE_HELP} Sizes use the same units. At most ${MAX_DRAWINGS} drawings per call.`,
+        inputSchema: {
+          type: 'object',
+          properties: {
+            scene_identifier: { type: 'string', description: 'Scene ID or exact name' },
+            units: {
+              type: 'string',
+              enum: [...COORDINATE_UNITS],
+              description: 'Units for positions and sizes (default: grid)',
+              default: 'grid',
+            },
+            clear_existing: {
+              type: 'boolean',
+              description: 'Delete all existing drawings on the scene first (default: false)',
+              default: false,
+            },
+            drawings: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  shape: {
+                    type: 'string',
+                    enum: [...DRAWING_SHAPES],
+                    description: 'Shape (default: rectangle)',
+                    default: 'rectangle',
+                  },
+                  x: { type: 'number', description: 'Left edge (rectangle, ellipse, text)' },
+                  y: { type: 'number', description: 'Top edge (rectangle, ellipse, text)' },
+                  width: { type: 'number', description: 'Width (rectangle, ellipse, text)' },
+                  height: { type: 'number', description: 'Height (rectangle, ellipse, text)' },
+                  points: {
+                    type: 'array',
+                    items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
+                    description: 'Polygon corners [x, y] (polygon only)',
+                  },
+                  fill_color: { type: 'string', description: 'Fill colour, e.g. "#6b4a2b"' },
+                  fill_alpha: { type: 'number', description: 'Fill opacity 0-1 (default 0.5)' },
+                  stroke_color: { type: 'string', description: 'Outline colour' },
+                  stroke_width: {
+                    type: 'integer',
+                    description: 'Outline width in pixels (default 4, 0 for none)',
+                  },
+                  stroke_alpha: { type: 'number', description: 'Outline opacity 0-1' },
+                  text: { type: 'string', description: 'Label text (required for shape "text")' },
+                  font_size: { type: 'integer', description: 'Font size 8-256 (default 48)' },
+                  text_color: { type: 'string', description: 'Text colour (default white)' },
+                  hidden: { type: 'boolean', description: 'Visible to the GM only' },
+                  locked: { type: 'boolean', description: 'Lock against accidental editing' },
+                },
+              },
+            },
+          },
+          required: ['scene_identifier', 'drawings'],
+        },
+      },
     ];
   }
 
@@ -448,6 +548,30 @@ export class SceneTools {
       count: parsed.lights.length,
     });
     return this.forward('add-lights', parsed, 'add lights');
+  }
+
+  async handleAddDrawings(args: any): Promise<any> {
+    const parsed = addDrawingsSchema.parse(args);
+    parsed.drawings.forEach((d, i) => {
+      const where = `Drawing ${i + 1} (${d.shape})`;
+      if (d.shape === 'polygon') {
+        if (!d.points) throw new Error(`${where} needs points`);
+        if (d.x !== undefined || d.y !== undefined || d.width || d.height) {
+          throw new Error(`${where} takes points, not x/y/width/height`);
+        }
+      } else {
+        if (d.points) throw new Error(`${where} takes x/y/width/height, not points`);
+        if (d.x === undefined || d.y === undefined || !d.width || !d.height) {
+          throw new Error(`${where} needs x, y, width and height`);
+        }
+      }
+      if (d.shape === 'text' && !d.text) throw new Error(`${where} needs text`);
+    });
+    this.logger.info('Adding drawings', {
+      scene_identifier: parsed.scene_identifier,
+      count: parsed.drawings.length,
+    });
+    return this.forward('add-drawings', parsed, 'add drawings');
   }
 
   private async forward(query: string, data: any, action: string): Promise<any> {

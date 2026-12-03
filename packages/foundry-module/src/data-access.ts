@@ -8561,6 +8561,118 @@ export class FoundryDataAccess {
     }
   }
 
+  /**
+   * Add drawings (shapes, filled areas, labels). Positions and sizes are converted from grid
+   * spaces or map pixels to canvas pixels.
+   */
+  async addDrawings(options: {
+    scene_identifier: string;
+    units?: 'grid' | 'pixels';
+    clear_existing?: boolean;
+    drawings: Array<{
+      shape?: 'rectangle' | 'ellipse' | 'polygon' | 'text';
+      x?: number;
+      y?: number;
+      width?: number;
+      height?: number;
+      points?: number[][];
+      fill_color?: string;
+      fill_alpha?: number;
+      stroke_color?: string;
+      stroke_width?: number;
+      stroke_alpha?: number;
+      text?: string;
+      font_size?: number;
+      text_color?: string;
+      hidden?: boolean;
+      locked?: boolean;
+    }>;
+  }): Promise<any> {
+    this.validateFoundryState();
+    this.requireSceneWritePermission('modifyScene', 'addDrawings', options);
+    if (options.clear_existing) {
+      this.requireSceneWritePermission('deleteData', 'addDrawings', options);
+    }
+
+    try {
+      const scene = this.findSceneByIdentifier(options.scene_identifier);
+      const units = options.units ?? 'grid';
+      const scale = units === 'grid' ? (scene.grid?.size ?? scene.dimensions?.size ?? 100) : 1;
+      const fillTypes = (globalThis as any).CONST?.DRAWING_FILL_TYPES ?? { NONE: 0, SOLID: 1 };
+
+      const docs = options.drawings.map(d => {
+        const shapeName = d.shape ?? 'rectangle';
+        const isText = shapeName === 'text';
+        let x: number;
+        let y: number;
+        let shape: Record<string, any>;
+        if (shapeName === 'polygon') {
+          const pts = (d.points ?? []).map(p => this.toCanvasPoint(scene, units, p));
+          x = Math.min(...pts.map(p => p[0]));
+          y = Math.min(...pts.map(p => p[1]));
+          const flat = pts.flatMap(([px, py]) => [px - x, py - y]);
+          flat.push(flat[0], flat[1]);
+          shape = {
+            type: 'p',
+            points: flat,
+            width: Math.max(...pts.map(p => p[0])) - x,
+            height: Math.max(...pts.map(p => p[1])) - y,
+          };
+        } else {
+          [x, y] = this.toCanvasPoint(scene, units, [d.x ?? 0, d.y ?? 0]);
+          shape = {
+            type: shapeName === 'ellipse' ? 'e' : 'r',
+            width: Math.round((d.width ?? 0) * scale),
+            height: Math.round((d.height ?? 0) * scale),
+          };
+        }
+        const doc: Record<string, any> = {
+          x,
+          y,
+          shape,
+          fillType: d.fill_color && !isText ? fillTypes.SOLID : fillTypes.NONE,
+          strokeWidth: isText ? 0 : (d.stroke_width ?? 4),
+        };
+        if (d.fill_color) doc.fillColor = d.fill_color;
+        doc.fillAlpha = d.fill_alpha ?? 0.5;
+        if (d.stroke_color) doc.strokeColor = d.stroke_color;
+        if (d.stroke_alpha !== undefined) doc.strokeAlpha = d.stroke_alpha;
+        if (d.text) doc.text = d.text;
+        if (d.font_size !== undefined) doc.fontSize = d.font_size;
+        if (d.text_color) doc.textColor = d.text_color;
+        if (d.hidden !== undefined) doc.hidden = d.hidden;
+        if (d.locked !== undefined) doc.locked = d.locked;
+        return doc;
+      });
+
+      let deleted = 0;
+      if (options.clear_existing) {
+        const ids = (scene.drawings?.contents || []).map((dr: any) => dr.id);
+        if (ids.length) {
+          await scene.deleteEmbeddedDocuments('Drawing', ids);
+          deleted = ids.length;
+        }
+      }
+
+      const created = await scene.createEmbeddedDocuments('Drawing', docs);
+
+      this.auditLog('addDrawings', options, 'success');
+      return {
+        success: true,
+        sceneId: scene.id,
+        sceneName: scene.name,
+        created: created.length,
+        drawingIds: created.map((dr: any) => dr.id),
+        deleted,
+        totalDrawings: scene.drawings?.size ?? undefined,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.auditLog('addDrawings', options, 'failure', message);
+      throw new Error(`Failed to add drawings: ${message}`);
+    }
+  }
+
   // ===== PLAYLIST MANAGEMENT (CRUD + PLAYBACK) =====
 
   /**

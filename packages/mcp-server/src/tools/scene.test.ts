@@ -1,5 +1,5 @@
 /**
- * Scene setup tool tests: create-scene, update-scene, add-walls and add-lights.
+ * Scene setup tool tests: create-scene, update-scene, add-walls, add-lights and add-drawings.
  *
  * These cover the MCP tool layer: schema shape, validation, and forwarding to the
  * bridge query. The Foundry document writes run browser-side and are covered in
@@ -34,7 +34,13 @@ describe('scene setup tool definitions', () => {
       .tools.getToolDefinitions()
       .map(d => d.name);
     expect(names).toEqual(
-      expect.arrayContaining(['create-scene', 'update-scene', 'add-walls', 'add-lights'])
+      expect.arrayContaining([
+        'create-scene',
+        'update-scene',
+        'add-walls',
+        'add-lights',
+        'add-drawings',
+      ])
     );
   });
 
@@ -219,5 +225,49 @@ describe('add-lights', () => {
         lights: [{ x: 1, y: 1, bright: 30, dim: 20 }],
       })
     ).rejects.toThrow(/bright radius/);
+  });
+});
+
+describe('add-drawings', () => {
+  it('forwards drawings with defaults', async () => {
+    const { tools, query } = makeTools();
+
+    await tools.handleAddDrawings({
+      scene_identifier: 'sc1',
+      drawings: [{ x: 1, y: 5, width: 5, height: 4, fill_color: '#6b4a2b' }],
+    });
+
+    expect(query).toHaveBeenCalledWith('foundry-mcp-bridge.add-drawings', {
+      scene_identifier: 'sc1',
+      units: 'grid',
+      clear_existing: false,
+      drawings: [{ shape: 'rectangle', x: 1, y: 5, width: 5, height: 4, fill_color: '#6b4a2b' }],
+    });
+  });
+
+  it('checks each shape gets the fields it needs', async () => {
+    const { tools, query } = makeTools();
+    const add = (d: any) => tools.handleAddDrawings({ scene_identifier: 'sc1', drawings: [d] });
+
+    await expect(add({ x: 1, y: 1, width: 2 })).rejects.toThrow(/needs x, y, width and height/);
+    await expect(add({ shape: 'polygon', x: 1, y: 1, width: 1, height: 1 })).rejects.toThrow(
+      /needs points/
+    );
+    await expect(
+      add({
+        shape: 'polygon',
+        points: [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+        ],
+        x: 2,
+      })
+    ).rejects.toThrow(/not x\/y/);
+    await expect(add({ shape: 'text', x: 1, y: 1, width: 2, height: 1 })).rejects.toThrow(
+      /needs text/
+    );
+    await expect(add({ x: 1, y: 1, width: 2, height: 1, colour: 'red' })).rejects.toThrow();
+    expect(query).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Scene setup: create-scene, update-scene, add-walls and add-lights.
+ * Scene setup: create-scene, update-scene, add-walls, add-lights and add-drawings.
  *
  * - create-scene sizes the scene from the background image, keeps it inactive unless
  *   asked, and passes the background in the legacy shape that v13 stores and v14's
@@ -37,6 +37,7 @@ function makeScene(version: 13 | 14 = 14) {
     dimensions: { size: 140, sceneX: 420, sceneY: 560, sceneWidth: 3640, sceneHeight: 5460 },
     walls: { contents: [{ id: 'w1' }, { id: 'w2' }], size: 2 },
     lights: { contents: [{ id: 'l1' }], size: 1 },
+    drawings: { contents: [{ id: 'd1' }], size: 1 },
     levels: version === 14 ? { size: 1 } : undefined,
     firstLevel: version === 14 ? firstLevel : undefined,
     update: vi.fn().mockResolvedValue({}),
@@ -476,6 +477,76 @@ describe('scene setup', () => {
       });
 
       expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('AmbientLight', ['l1']);
+    });
+  });
+
+  describe('addDrawings', () => {
+    it('converts grid positions and sizes to a filled canvas rectangle and a text label', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+
+      const result = await access().addDrawings({
+        scene_identifier: 'sc1',
+        drawings: [
+          {
+            shape: 'rectangle',
+            x: 1,
+            y: 5,
+            width: 5,
+            height: 4,
+            fill_color: '#6b4a2b',
+            text: 'Shed',
+          },
+          { shape: 'text', x: 1, y: 9, width: 5, height: 1, text: 'Note', font_size: 32 },
+        ],
+      });
+
+      const [type, docs] = scene.createEmbeddedDocuments.mock.calls[0];
+      expect(type).toBe('Drawing');
+      expect(docs[0]).toMatchObject({
+        x: 560,
+        y: 1260,
+        shape: { type: 'r', width: 700, height: 560 },
+        fillType: 1,
+        fillColor: '#6b4a2b',
+        fillAlpha: 0.5,
+        strokeWidth: 4,
+        text: 'Shed',
+      });
+      expect(docs[1]).toMatchObject({ fillType: 0, strokeWidth: 0, text: 'Note', fontSize: 32 });
+      expect(result).toMatchObject({ created: 2, deleted: 0 });
+    });
+
+    it('makes polygon points relative to the top-left corner and closes the shape', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+
+      await access().addDrawings({
+        scene_identifier: 'sc1',
+        clear_existing: true,
+        drawings: [
+          {
+            shape: 'polygon',
+            points: [
+              [1, 1],
+              [3, 1],
+              [2, 3],
+            ],
+            stroke_width: 0,
+            fill_color: '#000',
+          },
+        ],
+      });
+
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('Drawing', ['d1']);
+      const doc = scene.createEmbeddedDocuments.mock.calls[0][1][0];
+      expect(doc).toMatchObject({ x: 560, y: 700, strokeWidth: 0 });
+      expect(doc.shape).toEqual({
+        type: 'p',
+        points: [0, 0, 280, 0, 140, 280, 0, 0],
+        width: 280,
+        height: 280,
+      });
     });
   });
 });

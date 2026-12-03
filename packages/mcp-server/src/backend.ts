@@ -1827,6 +1827,11 @@ async function startBackend(): Promise<void> {
 
                   break;
 
+                case 'add-drawings':
+                  result = await sceneTools.handleAddDrawings(args);
+
+                  break;
+
                 default:
                   throw new Error(`Unknown tool: ${name}`);
               }
