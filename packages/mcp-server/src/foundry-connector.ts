@@ -41,6 +41,7 @@ export class FoundryConnector {
 
     this.logger.info('Starting Foundry connector WebSocket server', {
       port: this.config.port,
+      bindAddress: this.config.bindAddress,
       protocol: this.config.protocol || 'ws',
       remoteMode: this.config.remoteMode || false,
     });
@@ -83,9 +84,11 @@ export class FoundryConnector {
 
     // Start WebRTC signaling server
     await new Promise<void>((resolve, reject) => {
-      this.webrtcSignalingServer.listen(WEBRTC_PORT, '0.0.0.0', () => {
-        this.logger.info(`WebRTC signaling server listening on port ${WEBRTC_PORT}`);
-        console.error(`[WebRTC] Server started on 0.0.0.0:${WEBRTC_PORT}`);
+      this.webrtcSignalingServer.listen(WEBRTC_PORT, this.config.bindAddress, () => {
+        this.logger.info(`WebRTC signaling server listening on port ${WEBRTC_PORT}`, {
+          bindAddress: this.config.bindAddress,
+        });
+        console.error(`[WebRTC] Server started on ${this.config.bindAddress}:${WEBRTC_PORT}`);
         resolve();
       });
       this.webrtcSignalingServer.on('error', (error: Error) => {
@@ -162,9 +165,12 @@ export class FoundryConnector {
 
     // Start the HTTP server
     await new Promise<void>((resolve, reject) => {
-      this.httpServer.listen(this.config.port, () => {
+      this.httpServer.listen(this.config.port, this.config.bindAddress, () => {
         this.isStarted = true;
-        this.logger.info('Foundry connector listening', { port: this.config.port });
+        this.logger.info('Foundry connector listening', {
+          port: this.config.port,
+          bindAddress: this.config.bindAddress,
+        });
         resolve();
       });
 
