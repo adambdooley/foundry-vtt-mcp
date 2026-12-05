@@ -1,5 +1,17 @@
 ## Unreleased
 
+### New Features
+
+- **Scene setup tools** — build a battle scene from a map image without opening the scene config:
+  - `create-scene`: background image, size (defaults to the image size), grid type/size/distance/units, grid line colour and opacity, background offset, padding, token vision, darkness and global light, folder. Created inactive unless `activate` is true. The image path is checked before the scene is created.
+  - `update-scene`: change any of those settings, or the name, on an existing scene; only the fields passed change.
+  - On Foundry v14 both tools write the background image and colour to the scene's first Level (where v14 keeps them), on v13 to the Scene.
+  - `add-walls`: walls and doors as polylines (`closed` outlines a shape), with types normal, terrain, invisible, ethereal, door and secret-door, and door states. Coordinates are grid spaces from the map's top-left corner, or image pixels; scene padding is added automatically and points outside the map are refused. Up to 1000 segments per call.
+  - `add-lights`: ambient lights with bright/dim radius in grid distance units, colour, intensity and animation. Up to 200 lights per call.
+  - `add-drawings`: Foundry drawings (rectangles, ellipses, polygons, text labels) with fill, outline and label text, for buildings, marked areas and notes; positions and sizes in grid spaces or map pixels. Like the Drawing tools, they do not block movement or sight.
+  - `create-scene` requires an explicit `token_vision` choice (on for battle maps, off for world maps and handouts), since Foundry's default can leave a battle map without vision.
+  - All four need Allow Write Operations. `clear_existing` on `add-walls` / `add-lights` deletes the scene's existing walls or lights first.
+
 ### Internal
 
 - **`formatItemDetails` adapter hook** (#133) — a system adapter can add system-specific fields to each item in `get-character`, such as skill ratings or weapon damage, so callers don't need a `get-character-entity` call per item. No built-in adapter uses it yet. An item's own id, name and type can't be overwritten, and an adapter error only drops that item's extra fields.
