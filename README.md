@@ -88,7 +88,7 @@ If the file already has content, add the `foundry-mcp` entry inside the existing
 
 No environment variables are needed for a standard setup. `FOUNDRY_PORT` sets the port the MCP server listens on for the Foundry module, and defaults to `31415`. It is not Foundry's own port (such as `30000`), and the module always connects on `31415`, so leave it unset.
 
-`FOUNDRY_BIND_ADDRESS` sets the network interface the server listens on. It defaults to `0.0.0.0`, which is every interface, so another machine on your network can reach the bridge. If Claude Desktop and the Foundry browser tab are on the same machine, which is the usual setup, set it to `127.0.0.1` and only that machine can connect.
+`FOUNDRY_BIND_ADDRESS` sets the network interface the server listens on. By default it listens on every interface, so another machine on your network can reach the bridge. If Claude Desktop and the Foundry browser tab are on the same machine, which is the usual setup, set it to `127.0.0.1` and only that machine can connect.
 
 Starting Claude Desktop will start the MCP Server.
 

@@ -12,7 +12,9 @@ const ConfigSchema = z.object({
   foundry: z.object({
     host: z.string().default('localhost'),
     port: z.number().min(1024).max(65535).default(31415),
-    bindAddress: z.string().default('0.0.0.0'), // Interface both listeners bind to
+    // Interface both listeners bind to. Unset keeps the original behaviour: the bridge port
+    // listens on every interface over IPv4 and IPv6, and WebRTC signaling on 0.0.0.0.
+    bindAddress: z.string().optional(),
     namespace: z.string().default('/foundry-mcp'),
     reconnectAttempts: z.number().min(1).max(20).default(5),
     reconnectDelay: z.number().min(100).max(30000).default(1000),
@@ -63,7 +65,7 @@ const rawConfig = {
   foundry: {
     host: process.env.FOUNDRY_HOST || 'localhost',
     port: parseInt(process.env.FOUNDRY_PORT || '31415', 10),
-    bindAddress: process.env.FOUNDRY_BIND_ADDRESS || '0.0.0.0',
+    bindAddress: process.env.FOUNDRY_BIND_ADDRESS || undefined,
     namespace: process.env.FOUNDRY_NAMESPACE || '/foundry-mcp',
     reconnectAttempts: parseInt(process.env.FOUNDRY_RECONNECT_ATTEMPTS || '5', 10),
     reconnectDelay: parseInt(process.env.FOUNDRY_RECONNECT_DELAY || '1000', 10),
