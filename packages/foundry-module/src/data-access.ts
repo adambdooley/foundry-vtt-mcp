@@ -17,7 +17,7 @@ function escapeHTML(text: string): string {
   return text.replace(/[&<>"']/g, c => HTML_ESCAPES[c]);
 }
 
-/** create-scene / update-scene grid_type values mapped to CONST.GRID_TYPES keys. */
+/** manage-scene grid_type values mapped to CONST.GRID_TYPES keys. */
 const SCENE_GRID_TYPE_KEYS: Record<string, string> = {
   square: 'SQUARE',
   gridless: 'GRIDLESS',
@@ -27,6 +27,46 @@ const SCENE_GRID_TYPE_KEYS: Record<string, string> = {
   'hex-even-columns': 'HEXEVENQ',
 };
 // Local type definitions to avoid shared package import issues
+/** Scene element inputs for addSceneElements (validated by the MCP server). */
+interface SceneWallInput {
+  points: number[][];
+  closed?: boolean;
+  type?: string;
+  door_state?: string;
+}
+
+interface SceneLightInput {
+  x: number;
+  y: number;
+  bright?: number;
+  dim: number;
+  color?: string;
+  alpha?: number;
+  animation?: string;
+  animation_speed?: number;
+  animation_intensity?: number;
+  hidden?: boolean;
+}
+
+interface SceneDrawingInput {
+  shape?: 'rectangle' | 'ellipse' | 'polygon' | 'text';
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  points?: number[][];
+  fill_color?: string;
+  fill_alpha?: number;
+  stroke_color?: string;
+  stroke_width?: number;
+  stroke_alpha?: number;
+  text?: string;
+  font_size?: number;
+  text_color?: string;
+  hidden?: boolean;
+  locked?: boolean;
+}
+
 interface CharacterInfo {
   id: string;
   actorId?: string;
@@ -8423,253 +8463,232 @@ export class FoundryDataAccess {
     }
   }
 
-  /**
-   * Add walls and doors from polylines. Zero-length segments are skipped.
-   */
-  async addWalls(options: {
-    scene_identifier: string;
-    units?: 'grid' | 'pixels';
-    clear_existing?: boolean;
-    walls: Array<{ points: number[][]; closed?: boolean; type?: string; door_state?: string }>;
-  }): Promise<any> {
-    this.validateFoundryState();
-    this.requireSceneWritePermission('modifyScene', 'addWalls', options);
-    if (options.clear_existing) {
-      this.requireSceneWritePermission('deleteData', 'addWalls', options);
+  /** Wall documents from polylines; zero-length segments are skipped. */
+  private buildWallDocs(
+    scene: any,
+    units: 'grid' | 'pixels',
+    walls: SceneWallInput[]
+  ): { docs: any[]; skipped: number } {
+    const docs: any[] = [];
+    let skipped = 0;
+    for (const wall of walls) {
+      const fields = this.wallTypeData(wall.type ?? 'normal', wall.door_state);
+      const pts = wall.points.map(p => this.toCanvasPoint(scene, units, p));
+      if (wall.closed && pts.length > 2) pts.push(pts[0]);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[i + 1];
+        if (x1 === x2 && y1 === y2) {
+          skipped++;
+          continue;
+        }
+        docs.push({ c: [x1, y1, x2, y2], ...fields });
+      }
     }
+    return { docs, skipped };
+  }
 
-    try {
-      const scene = this.findSceneByIdentifier(options.scene_identifier);
-      const units = options.units ?? 'grid';
-      const docs: any[] = [];
-      let skipped = 0;
-
-      for (const wall of options.walls) {
-        const fields = this.wallTypeData(wall.type ?? 'normal', wall.door_state);
-        const pts = wall.points.map(p => this.toCanvasPoint(scene, units, p));
-        if (wall.closed && pts.length > 2) pts.push(pts[0]);
-        for (let i = 0; i < pts.length - 1; i++) {
-          const [x1, y1] = pts[i];
-          const [x2, y2] = pts[i + 1];
-          if (x1 === x2 && y1 === y2) {
-            skipped++;
-            continue;
-          }
-          docs.push({ c: [x1, y1, x2, y2], ...fields });
+  /** Ambient light documents. bright/dim are in the scene's distance units. */
+  private buildLightDocs(scene: any, units: 'grid' | 'pixels', lights: SceneLightInput[]): any[] {
+    return lights.map(light => {
+      const [x, y] = this.toCanvasPoint(scene, units, [light.x, light.y]);
+      const config: Record<string, any> = { bright: light.bright ?? 0, dim: light.dim };
+      if (light.color !== undefined) config.color = light.color;
+      if (light.alpha !== undefined) config.alpha = light.alpha;
+      if (light.animation) {
+        config.animation = { type: light.animation };
+        if (light.animation_speed !== undefined) config.animation.speed = light.animation_speed;
+        if (light.animation_intensity !== undefined) {
+          config.animation.intensity = light.animation_intensity;
         }
       }
-
-      let deleted = 0;
-      if (options.clear_existing) {
-        const ids = (scene.walls?.contents || []).map((w: any) => w.id);
-        if (ids.length) {
-          await scene.deleteEmbeddedDocuments('Wall', ids);
-          deleted = ids.length;
-        }
-      }
-
-      const created = docs.length ? await scene.createEmbeddedDocuments('Wall', docs) : [];
-
-      this.auditLog('addWalls', { ...options, segments: docs.length }, 'success');
-      return {
-        success: true,
-        sceneId: scene.id,
-        sceneName: scene.name,
-        created: created.length,
-        deleted,
-        skippedZeroLength: skipped,
-        totalWalls: scene.walls?.size ?? undefined,
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      this.auditLog('addWalls', options, 'failure', message);
-      throw new Error(`Failed to add walls: ${message}`);
-    }
+      const doc: Record<string, any> = { x, y, config };
+      if (light.hidden !== undefined) doc.hidden = light.hidden;
+      return doc;
+    });
   }
 
   /**
-   * Add ambient light sources. bright/dim are in the scene's distance units.
+   * Drawing documents (shapes, filled areas, labels). Positions and sizes are converted from
+   * grid spaces or map pixels to canvas pixels.
    */
-  async addLights(options: {
-    scene_identifier: string;
-    units?: 'grid' | 'pixels';
-    clear_existing?: boolean;
-    lights: Array<{
-      x: number;
-      y: number;
-      bright?: number;
-      dim: number;
-      color?: string;
-      alpha?: number;
-      animation?: string;
-      animation_speed?: number;
-      animation_intensity?: number;
-      hidden?: boolean;
-    }>;
-  }): Promise<any> {
-    this.validateFoundryState();
-    this.requireSceneWritePermission('modifyScene', 'addLights', options);
-    if (options.clear_existing) {
-      this.requireSceneWritePermission('deleteData', 'addLights', options);
-    }
+  private buildDrawingDocs(
+    scene: any,
+    units: 'grid' | 'pixels',
+    drawings: SceneDrawingInput[]
+  ): any[] {
+    const scale = units === 'grid' ? (scene.grid?.size ?? scene.dimensions?.size ?? 100) : 1;
+    const fillTypes = (globalThis as any).CONST?.DRAWING_FILL_TYPES ?? { NONE: 0, SOLID: 1 };
 
-    try {
-      const scene = this.findSceneByIdentifier(options.scene_identifier);
-      const units = options.units ?? 'grid';
-
-      const docs = options.lights.map(light => {
-        const [x, y] = this.toCanvasPoint(scene, units, [light.x, light.y]);
-        const config: Record<string, any> = { bright: light.bright ?? 0, dim: light.dim };
-        if (light.color !== undefined) config.color = light.color;
-        if (light.alpha !== undefined) config.alpha = light.alpha;
-        if (light.animation) {
-          config.animation = { type: light.animation };
-          if (light.animation_speed !== undefined) config.animation.speed = light.animation_speed;
-          if (light.animation_intensity !== undefined) {
-            config.animation.intensity = light.animation_intensity;
-          }
-        }
-        const doc: Record<string, any> = { x, y, config };
-        if (light.hidden !== undefined) doc.hidden = light.hidden;
-        return doc;
-      });
-
-      let deleted = 0;
-      if (options.clear_existing) {
-        const ids = (scene.lights?.contents || []).map((l: any) => l.id);
-        if (ids.length) {
-          await scene.deleteEmbeddedDocuments('AmbientLight', ids);
-          deleted = ids.length;
-        }
-      }
-
-      const created = await scene.createEmbeddedDocuments('AmbientLight', docs);
-
-      this.auditLog('addLights', options, 'success');
-      return {
-        success: true,
-        sceneId: scene.id,
-        sceneName: scene.name,
-        created: created.length,
-        deleted,
-        totalLights: scene.lights?.size ?? undefined,
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      this.auditLog('addLights', options, 'failure', message);
-      throw new Error(`Failed to add lights: ${message}`);
-    }
-  }
-
-  /**
-   * Add drawings (shapes, filled areas, labels). Positions and sizes are converted from grid
-   * spaces or map pixels to canvas pixels.
-   */
-  async addDrawings(options: {
-    scene_identifier: string;
-    units?: 'grid' | 'pixels';
-    clear_existing?: boolean;
-    drawings: Array<{
-      shape?: 'rectangle' | 'ellipse' | 'polygon' | 'text';
-      x?: number;
-      y?: number;
-      width?: number;
-      height?: number;
-      points?: number[][];
-      fill_color?: string;
-      fill_alpha?: number;
-      stroke_color?: string;
-      stroke_width?: number;
-      stroke_alpha?: number;
-      text?: string;
-      font_size?: number;
-      text_color?: string;
-      hidden?: boolean;
-      locked?: boolean;
-    }>;
-  }): Promise<any> {
-    this.validateFoundryState();
-    this.requireSceneWritePermission('modifyScene', 'addDrawings', options);
-    if (options.clear_existing) {
-      this.requireSceneWritePermission('deleteData', 'addDrawings', options);
-    }
-
-    try {
-      const scene = this.findSceneByIdentifier(options.scene_identifier);
-      const units = options.units ?? 'grid';
-      const scale = units === 'grid' ? (scene.grid?.size ?? scene.dimensions?.size ?? 100) : 1;
-      const fillTypes = (globalThis as any).CONST?.DRAWING_FILL_TYPES ?? { NONE: 0, SOLID: 1 };
-
-      const docs = options.drawings.map(d => {
-        const shapeName = d.shape ?? 'rectangle';
-        const isText = shapeName === 'text';
-        let x: number;
-        let y: number;
-        let shape: Record<string, any>;
-        if (shapeName === 'polygon') {
-          const pts = (d.points ?? []).map(p => this.toCanvasPoint(scene, units, p));
-          x = Math.min(...pts.map(p => p[0]));
-          y = Math.min(...pts.map(p => p[1]));
-          const flat = pts.flatMap(([px, py]) => [px - x, py - y]);
-          flat.push(flat[0], flat[1]);
-          shape = {
-            type: 'p',
-            points: flat,
-            width: Math.max(...pts.map(p => p[0])) - x,
-            height: Math.max(...pts.map(p => p[1])) - y,
-          };
-        } else {
-          [x, y] = this.toCanvasPoint(scene, units, [d.x ?? 0, d.y ?? 0]);
-          shape = {
-            type: shapeName === 'ellipse' ? 'e' : 'r',
-            width: Math.round((d.width ?? 0) * scale),
-            height: Math.round((d.height ?? 0) * scale),
-          };
-        }
-        const doc: Record<string, any> = {
-          x,
-          y,
-          shape,
-          fillType: d.fill_color && !isText ? fillTypes.SOLID : fillTypes.NONE,
-          strokeWidth: isText ? 0 : (d.stroke_width ?? 4),
+    return drawings.map(d => {
+      const shapeName = d.shape ?? 'rectangle';
+      const isText = shapeName === 'text';
+      let x: number;
+      let y: number;
+      let shape: Record<string, any>;
+      if (shapeName === 'polygon') {
+        const pts = (d.points ?? []).map(p => this.toCanvasPoint(scene, units, p));
+        x = Math.min(...pts.map(p => p[0]));
+        y = Math.min(...pts.map(p => p[1]));
+        const flat = pts.flatMap(([px, py]) => [px - x, py - y]);
+        flat.push(flat[0], flat[1]);
+        shape = {
+          type: 'p',
+          points: flat,
+          width: Math.max(...pts.map(p => p[0])) - x,
+          height: Math.max(...pts.map(p => p[1])) - y,
         };
-        if (d.fill_color) doc.fillColor = d.fill_color;
-        doc.fillAlpha = d.fill_alpha ?? 0.5;
-        if (d.stroke_color) doc.strokeColor = d.stroke_color;
-        if (d.stroke_alpha !== undefined) doc.strokeAlpha = d.stroke_alpha;
-        if (d.text) doc.text = d.text;
-        if (d.font_size !== undefined) doc.fontSize = d.font_size;
-        if (d.text_color) doc.textColor = d.text_color;
-        if (d.hidden !== undefined) doc.hidden = d.hidden;
-        if (d.locked !== undefined) doc.locked = d.locked;
-        return doc;
-      });
+      } else {
+        [x, y] = this.toCanvasPoint(scene, units, [d.x ?? 0, d.y ?? 0]);
+        shape = {
+          type: shapeName === 'ellipse' ? 'e' : 'r',
+          width: Math.round((d.width ?? 0) * scale),
+          height: Math.round((d.height ?? 0) * scale),
+        };
+      }
+      const doc: Record<string, any> = {
+        x,
+        y,
+        shape,
+        fillType: d.fill_color && !isText ? fillTypes.SOLID : fillTypes.NONE,
+        strokeWidth: isText ? 0 : (d.stroke_width ?? 4),
+      };
+      if (d.fill_color) doc.fillColor = d.fill_color;
+      doc.fillAlpha = d.fill_alpha ?? 0.5;
+      if (d.stroke_color) doc.strokeColor = d.stroke_color;
+      if (d.stroke_alpha !== undefined) doc.strokeAlpha = d.stroke_alpha;
+      if (d.text) doc.text = d.text;
+      if (d.font_size !== undefined) doc.fontSize = d.font_size;
+      if (d.text_color) doc.textColor = d.text_color;
+      if (d.hidden !== undefined) doc.hidden = d.hidden;
+      if (d.locked !== undefined) doc.locked = d.locked;
+      return doc;
+    });
+  }
 
-      let deleted = 0;
+  /**
+   * Add walls, lights and drawings to a scene in one call.
+   *
+   * With clear_existing, the existing elements of each kind passed are replaced. The new
+   * elements are created first and the old ones deleted only after every kind was created,
+   * so a rejected document leaves the scene as it was: whatever this call created is
+   * deleted again and the old elements are kept.
+   */
+  async addSceneElements(options: {
+    scene_identifier: string;
+    units?: 'grid' | 'pixels';
+    clear_existing?: boolean;
+    walls?: SceneWallInput[];
+    lights?: SceneLightInput[];
+    drawings?: SceneDrawingInput[];
+  }): Promise<any> {
+    this.validateFoundryState();
+    this.requireSceneWritePermission('modifyScene', 'addSceneElements', options);
+    if (options.clear_existing) {
+      this.requireSceneWritePermission('deleteData', 'addSceneElements', options);
+    }
+
+    const created: Array<{ type: string; ids: string[] }> = [];
+    let scene: any;
+    try {
+      scene = this.findSceneByIdentifier(options.scene_identifier);
+      const units = options.units ?? 'grid';
+
+      const walls = options.walls?.length
+        ? this.buildWallDocs(scene, units, options.walls)
+        : undefined;
+      const kinds: Array<{
+        key: 'walls' | 'lights' | 'drawings';
+        type: string;
+        collection: string;
+        docs: any[];
+      }> = [];
+      if (walls) kinds.push({ key: 'walls', type: 'Wall', collection: 'walls', docs: walls.docs });
+      if (options.lights?.length) {
+        kinds.push({
+          key: 'lights',
+          type: 'AmbientLight',
+          collection: 'lights',
+          docs: this.buildLightDocs(scene, units, options.lights),
+        });
+      }
+      if (options.drawings?.length) {
+        kinds.push({
+          key: 'drawings',
+          type: 'Drawing',
+          collection: 'drawings',
+          docs: this.buildDrawingDocs(scene, units, options.drawings),
+        });
+      }
+      if (!kinds.length) throw new Error('Pass at least one of walls, lights or drawings');
+
+      // Remember what is there now, before anything is created.
+      const oldIds: Record<string, string[]> = {};
       if (options.clear_existing) {
-        const ids = (scene.drawings?.contents || []).map((dr: any) => dr.id);
-        if (ids.length) {
-          await scene.deleteEmbeddedDocuments('Drawing', ids);
-          deleted = ids.length;
+        for (const kind of kinds) {
+          oldIds[kind.key] = (scene[kind.collection]?.contents || []).map((doc: any) => doc.id);
         }
       }
 
-      const created = await scene.createEmbeddedDocuments('Drawing', docs);
-
-      this.auditLog('addDrawings', options, 'success');
-      return {
+      const result: Record<string, any> = {
         success: true,
         sceneId: scene.id,
         sceneName: scene.name,
-        created: created.length,
-        drawingIds: created.map((dr: any) => dr.id),
-        deleted,
-        totalDrawings: scene.drawings?.size ?? undefined,
       };
+
+      for (const kind of kinds) {
+        const docs = kind.docs.length
+          ? ((await scene.createEmbeddedDocuments(kind.type, kind.docs)) as any[]) || []
+          : [];
+        created.push({ type: kind.type, ids: docs.map((doc: any) => doc.id).filter(Boolean) });
+        result[kind.key] = { created: docs.length, deleted: 0 };
+        if (kind.key === 'drawings') result.drawings.ids = docs.map((doc: any) => doc.id);
+      }
+      if (walls) result.walls.skippedZeroLength = walls.skipped;
+
+      // Every kind was created: now the old elements can go.
+      for (const kind of kinds) {
+        const ids = oldIds[kind.key] ?? [];
+        if (ids.length) {
+          await scene.deleteEmbeddedDocuments(kind.type, ids);
+          result[kind.key].deleted = ids.length;
+        }
+        result[kind.key].total = scene[kind.collection]?.size ?? undefined;
+      }
+
+      this.auditLog(
+        'addSceneElements',
+        {
+          scene_identifier: options.scene_identifier,
+          clear_existing: !!options.clear_existing,
+          walls: walls?.docs.length ?? 0,
+          lights: options.lights?.length ?? 0,
+          drawings: options.drawings?.length ?? 0,
+        },
+        'success'
+      );
+      return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
-      this.auditLog('addDrawings', options, 'failure', message);
-      throw new Error(`Failed to add drawings: ${message}`);
+      let rollback = '';
+      if (created.length && scene) {
+        const failed: string[] = [];
+        for (const { type, ids } of created) {
+          if (!ids.length) continue;
+          try {
+            await scene.deleteEmbeddedDocuments(type, ids);
+          } catch {
+            failed.push(type);
+          }
+        }
+        rollback = failed.length
+          ? ` Could not remove the ${failed.join(', ')} documents this call created; check the scene.`
+          : ' Nothing was changed: the elements this call created were removed again.';
+      } else {
+        rollback = ' Nothing was changed.';
+      }
+      this.auditLog('addSceneElements', options, 'failure', message);
+      throw new Error(`Failed to add scene elements: ${message}.${rollback}`);
     }
   }
 

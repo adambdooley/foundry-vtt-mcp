@@ -1807,28 +1807,13 @@ async function startBackend(): Promise<void> {
 
                 // Scene setup tools
 
-                case 'create-scene':
-                  result = await sceneTools.handleCreateScene(args);
+                case 'manage-scene':
+                  result = await sceneTools.handleManageScene(args);
 
                   break;
 
-                case 'update-scene':
-                  result = await sceneTools.handleUpdateScene(args);
-
-                  break;
-
-                case 'add-walls':
-                  result = await sceneTools.handleAddWalls(args);
-
-                  break;
-
-                case 'add-lights':
-                  result = await sceneTools.handleAddLights(args);
-
-                  break;
-
-                case 'add-drawings':
-                  result = await sceneTools.handleAddDrawings(args);
+                case 'add-scene-elements':
+                  result = await sceneTools.handleAddSceneElements(args);
 
                   break;
 

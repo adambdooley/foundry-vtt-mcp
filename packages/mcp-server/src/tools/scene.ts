@@ -21,19 +21,24 @@ const MAX_LIGHTS = 200;
 const MAX_DRAWINGS = 200;
 const DRAWING_SHAPES = ['rectangle', 'ellipse', 'polygon', 'text'] as const;
 
+/** Foundry stores colours as #rrggbb; names like "orange" are rejected by Foundry. */
+const hexColor = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Colours must be written as #rrggbb, e.g. "#ff9933"');
+
 const sceneSettingsSchema = {
   background_image: z.string().min(1).nullable().optional(),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
   padding: z.number().min(0).max(0.5).optional(),
-  background_color: z.string().optional(),
+  background_color: hexColor.optional(),
   background_offset_x: z.number().int().optional(),
   background_offset_y: z.number().int().optional(),
   grid_type: z.enum(GRID_TYPES).optional(),
   grid_size: z.number().int().min(20).optional(),
   grid_distance: z.number().positive().optional(),
   grid_units: z.string().optional(),
-  grid_color: z.string().optional(),
+  grid_color: hexColor.optional(),
   grid_alpha: z.number().min(0).max(1).optional(),
   token_vision: z.boolean().optional(),
   darkness: z.number().min(0).max(1).optional(),
@@ -62,88 +67,72 @@ const updateSceneSchema = z.object({
 
 const pointSchema = z.tuple([z.number(), z.number()]);
 
-const addWallsSchema = z.object({
-  scene_identifier: z.string().min(1),
-  units: z.enum(COORDINATE_UNITS).default('grid'),
-  clear_existing: z.boolean().default(false),
-  walls: z
-    .array(
-      z.object({
-        points: z.array(pointSchema).min(2),
-        closed: z.boolean().default(false),
-        type: z.enum(WALL_TYPES).default('normal'),
-        door_state: z.enum(DOOR_STATES).optional(),
-      })
-    )
-    .min(1),
+const wallSchema = z.object({
+  points: z.array(pointSchema).min(2),
+  closed: z.boolean().default(false),
+  type: z.enum(WALL_TYPES).default('normal'),
+  door_state: z.enum(DOOR_STATES).optional(),
 });
 
-const addLightsSchema = z.object({
-  scene_identifier: z.string().min(1),
-  units: z.enum(COORDINATE_UNITS).default('grid'),
-  clear_existing: z.boolean().default(false),
-  lights: z
-    .array(
-      z.object({
-        x: z.number(),
-        y: z.number(),
-        bright: z.number().min(0).default(0),
-        dim: z.number().min(0),
-        color: z.string().optional(),
-        alpha: z.number().min(0).max(1).optional(),
-        animation: z.string().optional(),
-        animation_speed: z.number().int().min(0).max(10).optional(),
-        animation_intensity: z.number().int().min(0).max(10).optional(),
-        hidden: z.boolean().optional(),
-      })
-    )
-    .min(1)
-    .max(MAX_LIGHTS),
+const lightSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  bright: z.number().min(0).default(0),
+  dim: z.number().min(0),
+  color: hexColor.optional(),
+  alpha: z.number().min(0).max(1).optional(),
+  animation: z.string().optional(),
+  animation_speed: z.number().int().min(0).max(10).optional(),
+  animation_intensity: z.number().int().min(1).max(10).optional(),
+  hidden: z.boolean().optional(),
 });
 
-const addDrawingsSchema = z.object({
-  scene_identifier: z.string().min(1),
-  units: z.enum(COORDINATE_UNITS).default('grid'),
-  clear_existing: z.boolean().default(false),
-  drawings: z
-    .array(
-      z
-        .object({
-          shape: z.enum(DRAWING_SHAPES).default('rectangle'),
-          x: z.number().optional(),
-          y: z.number().optional(),
-          width: z.number().positive().optional(),
-          height: z.number().positive().optional(),
-          points: z.array(pointSchema).min(3).optional(),
-          fill_color: z.string().optional(),
-          fill_alpha: z.number().min(0).max(1).optional(),
-          stroke_color: z.string().optional(),
-          stroke_width: z.number().int().min(0).max(64).optional(),
-          stroke_alpha: z.number().min(0).max(1).optional(),
-          text: z.string().optional(),
-          font_size: z.number().int().min(8).max(256).optional(),
-          text_color: z.string().optional(),
-          hidden: z.boolean().optional(),
-          locked: z.boolean().optional(),
-        })
-        .strict()
-    )
-    .min(1)
-    .max(MAX_DRAWINGS),
-});
+const drawingSchema = z
+  .object({
+    shape: z.enum(DRAWING_SHAPES).default('rectangle'),
+    x: z.number().optional(),
+    y: z.number().optional(),
+    width: z.number().positive().optional(),
+    height: z.number().positive().optional(),
+    points: z.array(pointSchema).min(3).optional(),
+    fill_color: hexColor.optional(),
+    fill_alpha: z.number().min(0).max(1).optional(),
+    stroke_color: hexColor.optional(),
+    stroke_width: z.number().int().min(0).max(64).optional(),
+    stroke_alpha: z.number().min(0).max(1).optional(),
+    text: z.string().optional(),
+    font_size: z.number().int().min(8).max(256).optional(),
+    text_color: hexColor.optional(),
+    hidden: z.boolean().optional(),
+    locked: z.boolean().optional(),
+  })
+  .strict();
+
+const addSceneElementsSchema = z
+  .object({
+    scene_identifier: z.string().min(1),
+    units: z.enum(COORDINATE_UNITS).default('grid'),
+    clear_existing: z.boolean().default(false),
+    walls: z.array(wallSchema).min(1).optional(),
+    lights: z.array(lightSchema).min(1).max(MAX_LIGHTS).optional(),
+    drawings: z.array(drawingSchema).min(1).max(MAX_DRAWINGS).optional(),
+  })
+  .refine(d => d.walls || d.lights || d.drawings, {
+    message: 'Pass at least one of walls, lights or drawings',
+  });
 
 /** Number of straight segments a wall polyline expands into. */
-function countWallSegments(walls: z.infer<typeof addWallsSchema>['walls']): number {
+function countWallSegments(walls: Array<z.infer<typeof wallSchema>>): number {
   return walls.reduce((sum, w) => sum + (w.points.length - 1) + (w.closed ? 1 : 0), 0);
 }
 
-/** JSON-schema properties shared by create-scene and update-scene. */
+/** JSON-schema properties for manage-scene (create and update). */
 const sceneSettingsProperties = {
   background_image: {
     type: ['string', 'null'],
     description:
       'Background image path relative to the Foundry Data folder, e.g. "maps/swamp/river.jpg". ' +
-      'On create-scene, width and height default to the image size. null removes the background (update-scene only).',
+      'On create, width and height default to the image size. null removes the background (update only).',
   },
   width: {
     type: 'integer',
@@ -220,7 +209,7 @@ const ADD_DRAWINGS_HELP =
   '"polygon" takes points (at least 3, closed automatically); "text" is a label in a box at x, y with ' +
   'width and height. Give fill_color for a filled shape (fill_alpha default 0.5); the outline uses ' +
   'stroke_color and stroke_width in pixels (default 4; 0 for none). text is drawn in the middle of any ' +
-  'shape. Drawings do not block movement or sight: add walls and doors with add-walls.';
+  'shape. Drawings do not block movement or sight: add walls and doors for that.';
 
 export interface SceneToolsOptions {
   foundryClient: FoundryClient;
@@ -293,51 +282,53 @@ export class SceneTools {
         },
       },
       {
-        name: 'create-scene',
+        name: 'manage-scene',
         description:
-          'Create a new scene from a battle map image: background, size, grid, vision and lighting. ' +
-          'Width and height default to the image size. The scene is not activated for players unless activate is true. ' +
-          'Use add-walls and add-lights afterwards to add walls, doors and light sources. ' +
-          'token_vision is required: decide it from the kind of scene (on for battle maps with ' +
-          'walls or lights, off for world/region maps, handouts or theatre-of-mind backdrops) and ' +
-          'ask the GM when the kind of scene is unclear.',
+          'Create a scene from a battle map image (action "create") or change an existing one (action "update"): ' +
+          'background, size, grid, vision, darkness and lighting. On create, width and height default to the ' +
+          'image size, the scene is not activated unless activate is true, and token_vision is required: decide ' +
+          'it from the kind of scene (on for battle maps with walls or lights, off for world/region maps, ' +
+          'handouts or theatre-of-mind backdrops) and ask the GM when the kind of scene is unclear. On update, ' +
+          'only the fields passed change. Add walls, doors, lights and drawings with add-scene-elements.',
         inputSchema: {
           type: 'object',
           properties: {
-            name: { type: 'string', description: 'Scene name' },
+            action: {
+              type: 'string',
+              enum: ['create', 'update'],
+              description: 'create a new scene, or update an existing one',
+            },
+            scene_identifier: {
+              type: 'string',
+              description: 'update only: scene ID or exact name',
+            },
+            name: {
+              type: 'string',
+              description: 'Scene name (required on create; renames on update)',
+            },
             folder: {
               type: 'string',
               description:
-                'Scene folder name or ID (created if a folder with that name does not exist)',
+                'create only: scene folder name or ID (created if a folder with that name does not exist)',
             },
             activate: {
               type: 'boolean',
-              description: 'Activate the scene for all players after creating it (default: false)',
+              description:
+                'create only: activate the scene for all players after creating it (default: false)',
               default: false,
             },
             ...sceneSettingsProperties,
           },
-          required: ['name', 'token_vision'],
+          required: ['action'],
         },
       },
       {
-        name: 'update-scene',
+        name: 'add-scene-elements',
         description:
-          'Change settings of an existing scene: name, background image, size, grid, vision, darkness and lighting. ' +
-          'Only the fields passed are changed.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            scene_identifier: { type: 'string', description: 'Scene ID or exact name' },
-            name: { type: 'string', description: 'New scene name' },
-            ...sceneSettingsProperties,
-          },
-          required: ['scene_identifier'],
-        },
-      },
-      {
-        name: 'add-walls',
-        description: `${ADD_WALLS_HELP} ${COORDINATE_HELP} At most ${MAX_WALL_SEGMENTS} segments per call.`,
+          'Add walls and doors, light sources and drawings to a scene in one call; pass any of walls, lights ' +
+          'and drawings. With clear_existing, the existing elements of each kind passed are replaced: the new ' +
+          'ones are created first and the old ones deleted only when all were created, so a failed call ' +
+          `leaves the scene unchanged. ${COORDINATE_HELP} Drawing sizes use the same units.`,
         inputSchema: {
           type: 'object',
           properties: {
@@ -345,16 +336,18 @@ export class SceneTools {
             units: {
               type: 'string',
               enum: [...COORDINATE_UNITS],
-              description: 'Coordinate units (default: grid)',
+              description: 'Coordinate units for all elements (default: grid)',
               default: 'grid',
             },
             clear_existing: {
               type: 'boolean',
-              description: 'Delete all existing walls on the scene first (default: false)',
+              description:
+                'Replace the existing walls, lights or drawings: only the kinds passed in this call (default: false)',
               default: false,
             },
             walls: {
               type: 'array',
+              description: `Walls and doors. ${ADD_WALLS_HELP} At most ${MAX_WALL_SEGMENTS} segments per call.`,
               items: {
                 type: 'object',
                 properties: {
@@ -384,30 +377,9 @@ export class SceneTools {
                 required: ['points'],
               },
             },
-          },
-          required: ['scene_identifier', 'walls'],
-        },
-      },
-      {
-        name: 'add-lights',
-        description: `${ADD_LIGHTS_HELP} ${COORDINATE_HELP} At most ${MAX_LIGHTS} lights per call.`,
-        inputSchema: {
-          type: 'object',
-          properties: {
-            scene_identifier: { type: 'string', description: 'Scene ID or exact name' },
-            units: {
-              type: 'string',
-              enum: [...COORDINATE_UNITS],
-              description: 'Coordinate units for x and y (default: grid)',
-              default: 'grid',
-            },
-            clear_existing: {
-              type: 'boolean',
-              description: 'Delete all existing lights on the scene first (default: false)',
-              default: false,
-            },
             lights: {
               type: 'array',
+              description: `Light sources. ${ADD_LIGHTS_HELP} At most ${MAX_LIGHTS} per call.`,
               items: {
                 type: 'object',
                 properties: {
@@ -422,7 +394,7 @@ export class SceneTools {
                     description: 'Animation type, e.g. "torch", "flame", "pulse", "fog"',
                   },
                   animation_speed: { type: 'integer', description: 'Animation speed 0-10' },
-                  animation_intensity: { type: 'integer', description: 'Animation intensity 0-10' },
+                  animation_intensity: { type: 'integer', description: 'Animation intensity 1-10' },
                   hidden: {
                     type: 'boolean',
                     description: 'Create the light switched off (hidden)',
@@ -431,30 +403,9 @@ export class SceneTools {
                 required: ['x', 'y', 'dim'],
               },
             },
-          },
-          required: ['scene_identifier', 'lights'],
-        },
-      },
-      {
-        name: 'add-drawings',
-        description: `${ADD_DRAWINGS_HELP} ${COORDINATE_HELP} Sizes use the same units. At most ${MAX_DRAWINGS} drawings per call.`,
-        inputSchema: {
-          type: 'object',
-          properties: {
-            scene_identifier: { type: 'string', description: 'Scene ID or exact name' },
-            units: {
-              type: 'string',
-              enum: [...COORDINATE_UNITS],
-              description: 'Units for positions and sizes (default: grid)',
-              default: 'grid',
-            },
-            clear_existing: {
-              type: 'boolean',
-              description: 'Delete all existing drawings on the scene first (default: false)',
-              default: false,
-            },
             drawings: {
               type: 'array',
+              description: `Drawings. ${ADD_DRAWINGS_HELP} At most ${MAX_DRAWINGS} per call.`,
               items: {
                 type: 'object',
                 properties: {
@@ -490,88 +441,94 @@ export class SceneTools {
               },
             },
           },
-          required: ['scene_identifier', 'drawings'],
+          required: ['scene_identifier'],
         },
       },
     ];
   }
 
-  async handleCreateScene(args: any): Promise<any> {
-    const parsed = createSceneSchema.parse(args);
-    if (parsed.background_image === null) {
-      throw new Error('background_image cannot be null when creating a scene; omit it instead');
+  async handleManageScene(args: any): Promise<any> {
+    const action = args?.action;
+    if (action === 'create') {
+      const { scene_identifier, ...rest } = args;
+      delete rest.action;
+      if (scene_identifier !== undefined) {
+        throw new Error('scene_identifier is for action "update"; a new scene is named with name');
+      }
+      const parsed = createSceneSchema.parse(rest);
+      if (parsed.background_image === null) {
+        throw new Error('background_image cannot be null when creating a scene; omit it instead');
+      }
+      this.logger.info('Creating scene', { name: parsed.name });
+      return this.forward('manage-scene', { action, ...parsed }, 'create scene');
     }
-    this.logger.info('Creating scene', { name: parsed.name });
-    return this.forward('create-scene', parsed, 'create scene');
+    if (action === 'update') {
+      const { folder, activate, ...rest } = args;
+      delete rest.action;
+      if (folder !== undefined || activate !== undefined) {
+        throw new Error('folder and activate only apply to action "create"');
+      }
+      const parsed = updateSceneSchema.parse(rest);
+      const { scene_identifier, ...changes } = parsed;
+      if (Object.keys(changes).length === 0) {
+        throw new Error('Nothing to update: pass at least one scene setting');
+      }
+      this.logger.info('Updating scene', { scene_identifier });
+      return this.forward('manage-scene', { action, ...parsed }, 'update scene');
+    }
+    throw new Error('action must be "create" or "update"');
   }
 
-  async handleUpdateScene(args: any): Promise<any> {
-    const parsed = updateSceneSchema.parse(args);
-    const { scene_identifier, ...changes } = parsed;
-    if (Object.keys(changes).length === 0) {
-      throw new Error('Nothing to update: pass at least one scene setting');
-    }
-    this.logger.info('Updating scene', { scene_identifier });
-    return this.forward('update-scene', parsed, 'update scene');
-  }
-
-  async handleAddWalls(args: any): Promise<any> {
-    const parsed = addWallsSchema.parse(args);
-    const segments = countWallSegments(parsed.walls);
+  async handleAddSceneElements(args: any): Promise<any> {
+    const parsed = addSceneElementsSchema.parse(args);
+    const segments = parsed.walls ? countWallSegments(parsed.walls) : 0;
     if (segments > MAX_WALL_SEGMENTS) {
       throw new Error(
         `Too many wall segments (${segments}); at most ${MAX_WALL_SEGMENTS} per call`
       );
     }
-    for (const wall of parsed.walls) {
-      const isDoor = wall.type === 'door' || wall.type === 'secret-door';
-      if (isDoor && (wall.points.length !== 2 || wall.closed)) {
-        throw new Error('A door must be a single segment: exactly two points and closed false');
-      }
-      if (!isDoor && wall.door_state) {
-        throw new Error('door_state only applies to door and secret-door walls');
-      }
-    }
-    this.logger.info('Adding walls', { scene_identifier: parsed.scene_identifier, segments });
-    return this.forward('add-walls', parsed, 'add walls');
-  }
-
-  async handleAddLights(args: any): Promise<any> {
-    const parsed = addLightsSchema.parse(args);
-    for (const light of parsed.lights) {
-      if (light.bright > light.dim) {
-        throw new Error("A light's bright radius cannot be larger than its dim radius");
-      }
-    }
-    this.logger.info('Adding lights', {
-      scene_identifier: parsed.scene_identifier,
-      count: parsed.lights.length,
-    });
-    return this.forward('add-lights', parsed, 'add lights');
-  }
-
-  async handleAddDrawings(args: any): Promise<any> {
-    const parsed = addDrawingsSchema.parse(args);
-    parsed.drawings.forEach((d, i) => {
-      const where = `Drawing ${i + 1} (${d.shape})`;
-      if (d.shape === 'polygon') {
-        if (!d.points) throw new Error(`${where} needs points`);
-        if (d.x !== undefined || d.y !== undefined || d.width || d.height) {
-          throw new Error(`${where} takes points, not x/y/width/height`);
+    if (parsed.walls) {
+      for (const wall of parsed.walls) {
+        const isDoor = wall.type === 'door' || wall.type === 'secret-door';
+        if (isDoor && (wall.points.length !== 2 || wall.closed)) {
+          throw new Error('A door must be a single segment: exactly two points and closed false');
         }
-      } else {
-        if (d.points) throw new Error(`${where} takes x/y/width/height, not points`);
-        if (d.x === undefined || d.y === undefined || !d.width || !d.height) {
-          throw new Error(`${where} needs x, y, width and height`);
+        if (!isDoor && wall.door_state) {
+          throw new Error('door_state only applies to door and secret-door walls');
         }
       }
-      if (d.shape === 'text' && !d.text) throw new Error(`${where} needs text`);
-    });
-    this.logger.info('Adding drawings', {
+    }
+    if (parsed.lights) {
+      for (const light of parsed.lights) {
+        if (light.bright > light.dim) {
+          throw new Error("A light's bright radius cannot be larger than its dim radius");
+        }
+      }
+    }
+    if (parsed.drawings) {
+      parsed.drawings.forEach((d, i) => {
+        const where = `Drawing ${i + 1} (${d.shape})`;
+        if (d.shape === 'polygon') {
+          if (!d.points) throw new Error(`${where} needs points`);
+          if (d.x !== undefined || d.y !== undefined || d.width || d.height) {
+            throw new Error(`${where} takes points, not x/y/width/height`);
+          }
+        } else {
+          if (d.points) throw new Error(`${where} takes x/y/width/height, not points`);
+          if (d.x === undefined || d.y === undefined || !d.width || !d.height) {
+            throw new Error(`${where} needs x, y, width and height`);
+          }
+        }
+        if (d.shape === 'text' && !d.text) throw new Error(`${where} needs text`);
+      });
+    }
+    this.logger.info('Adding scene elements', {
       scene_identifier: parsed.scene_identifier,
-      count: parsed.drawings.length,
+      segments,
+      lights: parsed.lights?.length ?? 0,
+      drawings: parsed.drawings?.length ?? 0,
     });
-    return this.forward('add-drawings', parsed, 'add drawings');
+    return this.forward('add-scene-elements', parsed, 'add scene elements');
   }
 
   private async forward(query: string, data: any, action: string): Promise<any> {

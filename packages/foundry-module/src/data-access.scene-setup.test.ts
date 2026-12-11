@@ -1,10 +1,10 @@
 /**
- * Scene setup: create-scene, update-scene, add-walls, add-lights and add-drawings.
+ * Scene setup: manage-scene (createScene / updateScene) and add-scene-elements.
  *
- * - create-scene sizes the scene from the background image, keeps it inactive unless
+ * - manage-scene create sizes the scene from the background image, keeps it inactive unless
  *   asked, and passes the background in the legacy shape that v13 stores and v14's
  *   Scene#_preCreate converts into the first Level.
- * - update-scene writes the background to the first Level on v14 and to the Scene on v13.
+ * - manage-scene update writes the background to the first Level on v14 and to the Scene on v13.
  * - Wall and light coordinates are grid spaces (or image pixels) from the map's top-left
  *   corner and are shifted by the scene padding into canvas coordinates.
  */
@@ -279,12 +279,12 @@ describe('scene setup', () => {
     });
   });
 
-  describe('addWalls', () => {
+  describe('addSceneElements: walls', () => {
     it('converts grid points to canvas coordinates and expands polylines', async () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });
 
-      const result = await access().addWalls({
+      const result = await access().addSceneElements({
         scene_identifier: 'sc1',
         walls: [
           {
@@ -313,14 +313,14 @@ describe('scene setup', () => {
         [840, 840, 560, 700],
       ]);
       expect(docs[0]).toMatchObject({ move: MOVE.NORMAL, sight: SENSE.NORMAL, door: DOORS.NONE });
-      expect(result).toMatchObject({ created: 3, deleted: 0, skippedZeroLength: 1 });
+      expect(result.walls).toMatchObject({ created: 3, deleted: 0, skippedZeroLength: 1 });
     });
 
     it('maps wall types and door states', async () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });
 
-      await access().addWalls({
+      await access().addSceneElements({
         scene_identifier: 'sc1',
         walls: [
           {
@@ -370,7 +370,7 @@ describe('scene setup', () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });
 
-      await access().addWalls({
+      await access().addSceneElements({
         scene_identifier: 'sc1',
         units: 'pixels',
         walls: [
@@ -391,7 +391,7 @@ describe('scene setup', () => {
       stubWorld({ scenes: [scene] });
 
       await expect(
-        access().addWalls({
+        access().addSceneElements({
           scene_identifier: 'sc1',
           walls: [
             {
@@ -410,7 +410,7 @@ describe('scene setup', () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });
 
-      const result = await access().addWalls({
+      const result = await access().addSceneElements({
         scene_identifier: 'sc1',
         clear_existing: true,
         walls: [
@@ -424,16 +424,16 @@ describe('scene setup', () => {
       });
 
       expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('Wall', ['w1', 'w2']);
-      expect(result.deleted).toBe(2);
+      expect(result.walls.deleted).toBe(2);
     });
   });
 
-  describe('addLights', () => {
+  describe('addSceneElements: lights', () => {
     it('places lights in canvas coordinates with their config', async () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });
 
-      const result = await access().addLights({
+      const result = await access().addSceneElements({
         scene_identifier: 'sc1',
         lights: [
           {
@@ -463,14 +463,14 @@ describe('scene setup', () => {
         },
       ]);
       expect(scene.deleteEmbeddedDocuments).not.toHaveBeenCalled();
-      expect(result).toMatchObject({ created: 1, deleted: 0 });
+      expect(result.lights).toMatchObject({ created: 1, deleted: 0 });
     });
 
     it('clears existing lights only when asked', async () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });
 
-      await access().addLights({
+      await access().addSceneElements({
         scene_identifier: 'sc1',
         clear_existing: true,
         lights: [{ x: 1, y: 1, dim: 10 }],
@@ -480,12 +480,12 @@ describe('scene setup', () => {
     });
   });
 
-  describe('addDrawings', () => {
+  describe('addSceneElements: drawings', () => {
     it('converts grid positions and sizes to a filled canvas rectangle and a text label', async () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });
 
-      const result = await access().addDrawings({
+      const result = await access().addSceneElements({
         scene_identifier: 'sc1',
         drawings: [
           {
@@ -514,14 +514,14 @@ describe('scene setup', () => {
         text: 'Shed',
       });
       expect(docs[1]).toMatchObject({ fillType: 0, strokeWidth: 0, text: 'Note', fontSize: 32 });
-      expect(result).toMatchObject({ created: 2, deleted: 0 });
+      expect(result.drawings).toMatchObject({ created: 2, deleted: 0 });
     });
 
     it('makes polygon points relative to the top-left corner and closes the shape', async () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });
 
-      await access().addDrawings({
+      await access().addSceneElements({
         scene_identifier: 'sc1',
         clear_existing: true,
         drawings: [
@@ -533,7 +533,7 @@ describe('scene setup', () => {
               [2, 3],
             ],
             stroke_width: 0,
-            fill_color: '#000',
+            fill_color: '#000000',
           },
         ],
       });
@@ -547,6 +547,100 @@ describe('scene setup', () => {
         width: 280,
         height: 280,
       });
+    });
+  });
+
+  describe('addSceneElements: replacing safely', () => {
+    const wall = {
+      points: [
+        [0, 0],
+        [1, 0],
+      ],
+    };
+
+    it('creates every kind before deleting the old elements', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+      const order: string[] = [];
+      scene.createEmbeddedDocuments.mockImplementation(async (type: string, docs: any[]) => {
+        order.push(`create ${type}`);
+        return docs.map((d, i) => ({ ...d, id: `${type}-new-${i}` }));
+      });
+      scene.deleteEmbeddedDocuments.mockImplementation(async (type: string, ids: string[]) => {
+        order.push(`delete ${type}`);
+        return ids;
+      });
+
+      const result = await access().addSceneElements({
+        scene_identifier: 'sc1',
+        clear_existing: true,
+        walls: [wall],
+        lights: [{ x: 1, y: 1, dim: 10 }],
+      });
+
+      expect(order).toEqual([
+        'create Wall',
+        'create AmbientLight',
+        'delete Wall',
+        'delete AmbientLight',
+      ]);
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('Wall', ['w1', 'w2']);
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('AmbientLight', ['l1']);
+      // Drawings were not passed, so the existing drawing stays.
+      expect(scene.deleteEmbeddedDocuments).not.toHaveBeenCalledWith('Drawing', expect.anything());
+      expect(result).toMatchObject({
+        walls: { created: 1, deleted: 2 },
+        lights: { created: 1, deleted: 1 },
+      });
+      expect(result.drawings).toBeUndefined();
+    });
+
+    it('keeps the old elements and removes the new ones when Foundry rejects a document', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+      scene.createEmbeddedDocuments.mockImplementation(async (type: string, docs: any[]) => {
+        if (type === 'AmbientLight') throw new Error('Invalid color "orange"');
+        return docs.map((d, i) => ({ ...d, id: `${type}-new-${i}` }));
+      });
+
+      await expect(
+        access().addSceneElements({
+          scene_identifier: 'sc1',
+          clear_existing: true,
+          walls: [wall],
+          lights: [{ x: 1, y: 1, dim: 10 }],
+        })
+      ).rejects.toThrow(/Invalid color "orange".*Nothing was changed/);
+
+      // Only this call's new walls were removed; the old walls and light were never touched.
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledTimes(1);
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('Wall', ['Wall-new-0']);
+    });
+
+    it('says so when the cleanup itself fails', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+      scene.createEmbeddedDocuments.mockImplementation(async (type: string, docs: any[]) => {
+        if (type === 'AmbientLight') throw new Error('rejected');
+        return docs.map((d, i) => ({ ...d, id: `${type}-new-${i}` }));
+      });
+      scene.deleteEmbeddedDocuments.mockRejectedValue(new Error('offline'));
+
+      await expect(
+        access().addSceneElements({
+          scene_identifier: 'sc1',
+          walls: [wall],
+          lights: [{ x: 1, y: 1, dim: 10 }],
+        })
+      ).rejects.toThrow(/Could not remove the Wall documents/);
+    });
+
+    it('needs at least one kind of element', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+      await expect(access().addSceneElements({ scene_identifier: 'sc1' })).rejects.toThrow(
+        /at least one of walls, lights or drawings/
+      );
     });
   });
 });

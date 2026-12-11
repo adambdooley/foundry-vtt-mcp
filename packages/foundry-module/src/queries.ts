@@ -48,11 +48,8 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.update-scene-music`] = this.handleUpdateSceneMusic.bind(this);
 
     // Scene setup queries
-    CONFIG.queries[`${modulePrefix}.create-scene`] = this.handleCreateScene.bind(this);
-    CONFIG.queries[`${modulePrefix}.update-scene`] = this.handleUpdateScene.bind(this);
-    CONFIG.queries[`${modulePrefix}.add-walls`] = this.handleAddWalls.bind(this);
-    CONFIG.queries[`${modulePrefix}.add-lights`] = this.handleAddLights.bind(this);
-    CONFIG.queries[`${modulePrefix}.add-drawings`] = this.handleAddDrawings.bind(this);
+    CONFIG.queries[`${modulePrefix}.manage-scene`] = this.handleManageScene.bind(this);
+    CONFIG.queries[`${modulePrefix}.add-scene-elements`] = this.handleAddSceneElements.bind(this);
     CONFIG.queries[`${modulePrefix}.manage-playlists`] = this.handleManagePlaylists.bind(this);
     CONFIG.queries[`${modulePrefix}.control-playlist`] = this.handleControlPlaylist.bind(this);
 
@@ -1225,18 +1222,24 @@ export class QueryHandlers {
     }
   }
 
-  private async handleCreateScene(data: any): Promise<any> {
+  private async handleManageScene(data: any): Promise<any> {
     const gmCheck = this.validateGMAccess();
     if (!gmCheck.allowed) {
       return { error: 'Access denied', success: false };
     }
-    if (!data?.name) {
-      throw new Error('name is required');
+    if (data?.action === 'create') {
+      if (!data?.name) throw new Error('name is required to create a scene');
+      return await this.dataAccess.createScene(data);
     }
-    return await this.dataAccess.createScene(data);
+    if (data?.action === 'update') {
+      if (!data?.scene_identifier)
+        throw new Error('scene_identifier is required to update a scene');
+      return await this.dataAccess.updateScene(data);
+    }
+    throw new Error('action must be "create" or "update"');
   }
 
-  private async handleUpdateScene(data: any): Promise<any> {
+  private async handleAddSceneElements(data: any): Promise<any> {
     const gmCheck = this.validateGMAccess();
     if (!gmCheck.allowed) {
       return { error: 'Access denied', success: false };
@@ -1244,40 +1247,7 @@ export class QueryHandlers {
     if (!data?.scene_identifier) {
       throw new Error('scene_identifier is required');
     }
-    return await this.dataAccess.updateScene(data);
-  }
-
-  private async handleAddWalls(data: any): Promise<any> {
-    const gmCheck = this.validateGMAccess();
-    if (!gmCheck.allowed) {
-      return { error: 'Access denied', success: false };
-    }
-    if (!data?.scene_identifier || !Array.isArray(data?.walls)) {
-      throw new Error('scene_identifier and walls are required');
-    }
-    return await this.dataAccess.addWalls(data);
-  }
-
-  private async handleAddLights(data: any): Promise<any> {
-    const gmCheck = this.validateGMAccess();
-    if (!gmCheck.allowed) {
-      return { error: 'Access denied', success: false };
-    }
-    if (!data?.scene_identifier || !Array.isArray(data?.lights)) {
-      throw new Error('scene_identifier and lights are required');
-    }
-    return await this.dataAccess.addLights(data);
-  }
-
-  private async handleAddDrawings(data: any): Promise<any> {
-    const gmCheck = this.validateGMAccess();
-    if (!gmCheck.allowed) {
-      return { error: 'Access denied', success: false };
-    }
-    if (!data?.scene_identifier || !Array.isArray(data?.drawings)) {
-      throw new Error('scene_identifier and drawings are required');
-    }
-    return await this.dataAccess.addDrawings(data);
+    return await this.dataAccess.addSceneElements(data);
   }
 
   private async handleManagePlaylists(data: any): Promise<any> {
