@@ -8641,6 +8641,14 @@ export class FoundryDataAccess {
           ? ((await scene.createEmbeddedDocuments(kind.type, kind.docs)) as any[]) || []
           : [];
         created.push({ type: kind.type, ids: docs.map((doc: any) => doc.id).filter(Boolean) });
+        // Foundry drops documents that fail validation without throwing (it logs them and
+        // returns fewer documents), so a short result is a failure too.
+        if (docs.length < kind.docs.length) {
+          throw new Error(
+            `Foundry rejected ${kind.docs.length - docs.length} of ${kind.docs.length} ${kind.key} ` +
+              '(see the browser console for the validation error)'
+          );
+        }
         result[kind.key] = { created: docs.length, deleted: 0 };
         if (kind.key === 'drawings') result.drawings.ids = docs.map((doc: any) => doc.id);
       }

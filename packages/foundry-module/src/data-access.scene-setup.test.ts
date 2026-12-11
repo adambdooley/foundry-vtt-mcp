@@ -617,6 +617,37 @@ describe('scene setup', () => {
       expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('Wall', ['Wall-new-0']);
     });
 
+    it('treats documents Foundry silently drops as a failure', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+      // Foundry logs a validation error and returns fewer documents instead of throwing,
+      // e.g. for a polygon whose points are all the same.
+      scene.createEmbeddedDocuments.mockImplementation(async (type: string, docs: any[]) =>
+        type === 'Drawing' ? [] : docs.map((d, i) => ({ ...d, id: `${type}-new-${i}` }))
+      );
+
+      await expect(
+        access().addSceneElements({
+          scene_identifier: 'sc1',
+          clear_existing: true,
+          walls: [wall],
+          drawings: [
+            {
+              shape: 'polygon',
+              points: [
+                [1, 1],
+                [1, 1],
+                [1, 1],
+              ],
+            },
+          ],
+        })
+      ).rejects.toThrow(/rejected 1 of 1 drawings.*Nothing was changed/);
+
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledTimes(1);
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('Wall', ['Wall-new-0']);
+    });
+
     it('says so when the cleanup itself fails', async () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });

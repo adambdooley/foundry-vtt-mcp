@@ -510,6 +510,11 @@ export class SceneTools {
         const where = `Drawing ${i + 1} (${d.shape})`;
         if (d.shape === 'polygon') {
           if (!d.points) throw new Error(`${where} needs points`);
+          const xs = d.points.map(pt => pt[0]);
+          const ys = d.points.map(pt => pt[1]);
+          if (Math.max(...xs) === Math.min(...xs) || Math.max(...ys) === Math.min(...ys)) {
+            throw new Error(`${where} has no area: its points lie on one line or one spot`);
+          }
           if (d.x !== undefined || d.y !== undefined || d.width || d.height) {
             throw new Error(`${where} takes points, not x/y/width/height`);
           }

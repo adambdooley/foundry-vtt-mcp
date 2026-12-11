@@ -317,6 +317,16 @@ describe('add-scene-elements: drawings', () => {
         x: 2,
       })
     ).rejects.toThrow(/not x\/y/);
+    await expect(
+      add({
+        shape: 'polygon',
+        points: [
+          [1, 1],
+          [1, 1],
+          [1, 1],
+        ],
+      })
+    ).rejects.toThrow(/no area/);
     await expect(add({ shape: 'text', x: 1, y: 1, width: 2, height: 1 })).rejects.toThrow(
       /needs text/
     );
