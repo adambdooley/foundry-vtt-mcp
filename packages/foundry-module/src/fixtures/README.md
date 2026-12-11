@@ -106,7 +106,7 @@ All plans:
     - spell DC 31, attack +21.
   - **Magic Hacks (focus):** Amplify Vulnerability, Torrent Spell and Supercharge Prism. Focus points: max 3.
   - **Witchwarper Archetype Spells (occult, spontaneous, Int):** slots ranks 1–4 ×1; Injury Echo, Daze, Command, Temporal Bullets, Time's Edge, Weight of Ages; DC 31.
-- **Skills:** master in Computers and Occultism; expert in Arcana and Medicine; trained in Crafting, Society, Diplomacy, Stealth, Thievery, Piloting, Nature and Technology Lore.
+- **Skills:** master in Computers and Occultism; expert in Arcana and Medicine; trained in Crafting, Society, Diplomacy, Stealth, Thievery, Piloting, Nature and Technology Lore. Medicine is expert through Skilled Human, so the plan does not store it; the five skill increases go to Arcana (1), Computers (2) and Occultism (2).
 - **Items:** AbadarCorp Travel Suit (advanced) is worn with Force Field (advanced) installed; the laser pistol (advanced) is held in one hand.
 - **Not in data:** the slot counts follow the technomancer and Basic/Expert Spellcasting tables, which are not in the pack data.
 
