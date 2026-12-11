@@ -60,6 +60,12 @@ function smallPlan(overrides: Partial<Sf2eBuildPlan> = {}): Sf2eBuildPlan {
   };
 }
 
+/** The problem the builder reports for an empty feat slot. */
+const emptySlot = (group: string, level: number) =>
+  `the ${group} feat slot at level ${level} is empty (feats: { "slug": ..., "group": ` +
+  `"${group}", "level": ${level} }, or openSlots: { "group": "${group}", "level": ${level} } ` +
+  'to leave it to the player)';
+
 /** The feats that fill a level 1 vesk soldier's slots. */
 const SMALL_FEATS: Sf2eBuildPlan['feats'] = [
   { slug: 'fearless', group: 'ancestry', level: 1 },
@@ -537,7 +543,7 @@ describe('a plan that would leave the character incomplete is refused before any
     expect(report.problems).toEqual([
       'feat "fleet": group "wizardry" is not one of ancestry, class, skill, general, archetype',
       'feat "fearless": a feat in the ancestry group needs its level',
-      'the ancestry feat slot at level 1 is empty (feats: { "slug": ..., "group": "ancestry", "level": 1 })',
+      emptySlot('ancestry', 1),
     ]);
   });
 
@@ -1368,9 +1374,7 @@ describe('feat slots: every slot the character has, filled once with a feat it t
   it('an empty slot is refused, with what fills it', async () => {
     const plan = soldier(without('powerful-leap'));
     const report = await dryRun(plan);
-    expect(report.problems).toEqual([
-      'the skill feat slot at level 4 is empty (feats: { "slug": ..., "group": "skill", "level": 4 })',
-    ]);
+    expect(report.problems).toEqual([emptySlot('skill', 4)]);
     const { error, actor } = await refused(plan);
     expect(error.problems).toEqual(report.problems);
     expect(actor.createEmbeddedDocuments).not.toHaveBeenCalled();
@@ -1392,8 +1396,8 @@ describe('feat slots: every slot the character has, filled once with a feat it t
       'feat "fleet": the character has no general feat slot at level 1',
       'feats "shot-on-the-run" and "menacing-laughter" are both in the class feat slot at ' +
         'level 4; a feat without a group is a bonus feat',
-      'the class feat slot at level 2 is empty (feats: { "slug": ..., "group": "class", "level": 2 })',
-      'the general feat slot at level 3 is empty (feats: { "slug": ..., "group": "general", "level": 3 })',
+      emptySlot('class', 2),
+      emptySlot('general', 3),
     ]);
   });
 
@@ -1477,9 +1481,7 @@ describe('feat slots: every slot the character has, filled once with a feat it t
       (globalThis as any).game.pf2e = { settings: { variants: { fa: true } } };
       return new Sf2eCharacterBuilder(p, { dryRun: true }).build(null);
     };
-    expect((await freeArchetype(level2([]))).problems).toEqual([
-      'the archetype feat slot at level 2 is empty (feats: { "slug": ..., "group": "archetype", "level": 2 })',
-    ]);
+    expect((await freeArchetype(level2([]))).problems).toEqual([emptySlot('archetype', 2)]);
     expect((await freeArchetype(plan)).problems).toEqual([
       'feat "menacing-laughter" is not an archetype feat (the archetype feat slot at level 2)',
     ]);
@@ -1497,6 +1499,81 @@ describe('feat slots: every slot the character has, filled once with a feat it t
       ],
     });
     expect((await dryRun(inClassSlot)).problems).toEqual([]);
+  });
+});
+
+describe('open feat slots: a slot the player has not chosen a feat for yet', () => {
+  const withoutLeap = () => {
+    const plan = fixturePlan('soldier');
+    plan.feats = plan.feats.filter(f => f.slug !== 'powerful-leap');
+    return plan;
+  };
+
+  it('a slot listed in openSlots is built empty, as a fresh level-up leaves it', async () => {
+    const plan = { ...withoutLeap(), openSlots: [{ group: 'skill', level: 4 }] };
+    const { actor, report } = await build(plan);
+    expect(report.problems).toEqual([]);
+    expect(report.notes).toContain(
+      'the skill feat slot at level 4 is left open for the player to choose'
+    );
+    // Foundry has no slot object: an empty slot is no feat with that location.
+    expect(actor.items.filter((i: any) => i.system?.location === 'skill-4')).toEqual([]);
+    expect(ofSlug(actor, 'powerful-leap')).toEqual([]);
+    // The other slots are filled as planned.
+    for (const feat of plan.feats.filter(f => f.group)) {
+      expect(one(actor, feat.slug).system.location).toBe(`${feat.group}-${feat.level}`);
+    }
+  });
+
+  it('an open slot a feat also fills, a slot the character does not have, one listed twice', async () => {
+    const plan = {
+      ...fixturePlan('soldier'),
+      openSlots: [
+        { group: 'skill', level: 4 },
+        { group: 'skill', level: 5 },
+        { group: 'skill', level: 4 },
+        { group: 'archetype', level: 2 },
+      ],
+    };
+    const report = await dryRun(plan);
+    expect(report.problems).toEqual([
+      'openSlots: the character has no skill feat slot at level 5',
+      'openSlots lists the skill feat slot at level 4 twice',
+      'openSlots: the character has no archetype feat slot at level 2 (archetype slots come ' +
+        'with the free archetype variant, which is off; archetype feats go in class slots)',
+      'feat "powerful-leap" is in the skill feat slot at level 4, which openSlots leaves open; ' +
+        'remove one of the two',
+    ]);
+    const { error, actor } = await refused(plan);
+    expect(error.problems).toEqual(report.problems);
+    expect(actor.createEmbeddedDocuments).not.toHaveBeenCalled();
+  });
+
+  it('a character without a class has no slots to leave open', async () => {
+    const report = await dryRun(
+      smallPlan({ class: null, choices: {}, feats: [], openSlots: [{ group: 'class', level: 1 }] })
+    );
+    expect(report.problems).toContain('openSlots: a character without a class has no feat slots');
+  });
+
+  it('with the free archetype variant, the archetype slot can be left open too', async () => {
+    const world = new FakeSf2eWorld(COMPENDIUM);
+    world.install();
+    (globalThis as any).game.pf2e = { settings: { variants: { fa: true } } };
+    const plan = smallPlan({
+      level: 2,
+      feats: [
+        ...SMALL_FEATS,
+        { slug: 'shot-on-the-run', group: 'class', level: 2 },
+        { slug: 'powerful-leap', group: 'skill', level: 2 },
+      ],
+      openSlots: [{ group: 'archetype', level: 2 }],
+    });
+    const report = await new Sf2eCharacterBuilder(plan, { dryRun: true }).build(null);
+    expect(report.problems).toEqual([]);
+    expect(report.notes).toContain(
+      'the archetype feat slot at level 2 is left open for the player to choose'
+    );
   });
 });
 

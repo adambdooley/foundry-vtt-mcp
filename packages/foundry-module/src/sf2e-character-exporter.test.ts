@@ -137,6 +137,7 @@ function normalize(plan: Sf2eBuildPlan): any {
     feats: sortedBy(
       (p.feats ?? []).map(f => ({ slug: f.slug, group: f.group ?? null, level: f.level ?? null }))
     ),
+    openSlots: sortedBy(p.openSlots ?? []),
     spellcasting: Object.fromEntries(
       Object.values(entries).map(def => [
         def.name,
@@ -1065,6 +1066,42 @@ describe('what sf2e 1.7.2 stores', () => {
         /^sf2e-build-character would refuse this plan as it is: \d+ problem\(s\).*Fix them on the character or in the plan before rebuilding: .*feats "fearless" and "fleet"/
       )
     );
+  });
+
+  it('an empty feat slot (a level-up not finished) is exported open, and rebuilds empty', async () => {
+    const first = await build(fixturePlan('soldier'));
+    // The player has not chosen the level 4 skill feat yet: in Foundry that is no feat
+    // with the location skill-4 (the slot itself is not stored).
+    const leap = itemOf(first.actor, 'powerful-leap');
+    expect(leap.system.location).toBe('skill-4');
+    expect(first.actor.items.filter((i: any) => i.flags?.sf2e?.grantedBy?.id === leap.id)).toEqual(
+      []
+    );
+    first.actor.items.splice(first.actor.items.indexOf(leap), 1);
+
+    const result = await exportActor(first.actor);
+    expect(result.plan.openSlots).toEqual([{ group: 'skill', level: 4 }]);
+    expect(featSlugs(result.plan)).not.toContain('powerful-leap');
+    expect(result.warnings).toEqual([
+      'The skill feat slot at level 4 is empty; the plan leaves it open (openSlots) for the ' +
+        'player to choose',
+    ]);
+    expect(result.check).toEqual({
+      ok: true,
+      problems: [],
+      notes: expect.arrayContaining([
+        'the skill feat slot at level 4 is left open for the player to choose',
+      ]),
+    });
+
+    const second = await build(result.plan);
+    expect(fingerprint(second.actor)).toEqual(fingerprint(first.actor));
+    expect((await exportActor(second.actor)).plan).toEqual(result.plan);
+  });
+
+  it('a full character exports no openSlots', async () => {
+    const { actor } = await build(fixturePlan('soldier'));
+    expect((await exportActor(actor)).plan).not.toHaveProperty('openSlots');
   });
 
   it('a granted feat keeps no level of its own in the plan (the builder grants it again)', async () => {

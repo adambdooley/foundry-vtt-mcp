@@ -128,8 +128,9 @@ export class Sf2eExportCharacterTools {
           'the actor: whatever the plan cannot carry is listed in warnings instead. The plan ' +
           'names everything by compendium slug: ancestry, heritage, background, class, key ' +
           'attribute, the answers to the questions items asked (choices), boosts and chosen ' +
-          'flaws, skill and lore ranks, feats in their slots, spellcasting entries ' +
-          '(proficiency, slots, prepared spells) and spells (rank, signature), equipment with ' +
+          'flaws, skill and lore ranks, feats in their slots (an empty slot as openSlots), ' +
+          'spellcasting entries (proficiency, slots, prepared spells) and spells (rank, ' +
+          'signature), equipment with ' +
           'quantity, equipped, held, grade and installed upgrades, plain homebrew equipment ' +
           'as customItems, credits, XP, hero points, current HP (null when full) and focus ' +
           'points. What the system grants by its own rules (class features, granted feats ' +

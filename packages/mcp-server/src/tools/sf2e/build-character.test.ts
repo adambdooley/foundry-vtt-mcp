@@ -325,6 +325,25 @@ describe('sf2e-build-character plan validation', () => {
       alternateAncestry: true,
     });
   });
+
+  it('takes feat slots left open by group and level, and refuses anything else in them', () => {
+    const openSlots = [
+      { group: 'skill', level: 4 },
+      { group: 'archetype', level: 2 },
+    ];
+    expect(sf2eBuildPlanSchema.parse({ ...minimal, openSlots }).openSlots).toEqual(openSlots);
+    expect(sf2eBuildPlanSchema.parse(minimal)).not.toHaveProperty('openSlots');
+    const issue = (slot: unknown) => {
+      const parsed = sf2eBuildPlanSchema.safeParse({ ...minimal, openSlots: [slot] });
+      return parsed.success ? null : parsed.error.issues[0];
+    };
+    expect(issue({ group: 'wizardry', level: 2 })?.path).toEqual(['openSlots', 0, 'group']);
+    expect(issue({ group: 'skill', level: 21 })?.path).toEqual(['openSlots', 0, 'level']);
+    expect(issue({ group: 'skill' })?.path).toEqual(['openSlots', 0, 'level']);
+    expect(issue({ group: 'skill', level: 4, slug: 'toughness' })?.message).toMatch(
+      /Unrecognized key\(s\).*'slug'/
+    );
+  });
 });
 
 describe('sf2e-build-character input', () => {

@@ -27,6 +27,8 @@ const rank = z.number().int().min(0).max(4);
 /** A spell rank as a key: 0 (a prepared caster's cantrip slots) to 10. */
 const spellRank = z.string().regex(/^([0-9]|10)$/, 'must be a spell rank 0-10');
 
+const featGroup = z.enum(['ancestry', 'class', 'skill', 'general', 'archetype']);
+
 /**
  * A Starfinder 2e build plan: the choices a player makes on the character sheet, as
  * compendium slugs. Any source can produce it (a character builder export, a script,
@@ -75,15 +77,16 @@ export const sf2eBuildPlanSchema = z
         z
           .object({
             slug,
-            group: z
-              .enum(['ancestry', 'class', 'skill', 'general', 'archetype'])
-              .nullable()
-              .default(null),
+            group: featGroup.nullable().default(null),
             level: z.number().int().min(1).max(20).nullable().default(null),
           })
           .strict()
       )
       .default([]),
+    /** Feat slots the player has not chosen a feat for yet; the build leaves them empty. */
+    openSlots: z
+      .array(z.object({ group: featGroup, level: z.number().int().min(1).max(20) }).strict())
+      .optional(),
     spellcasting: z
       .record(
         slug,
@@ -175,8 +178,10 @@ const PLAN_HELP =
   'background: [], levels: { "1": [4 different], "5": [...], ... }, alternateAncestry?, flaws? } ' +
   '(str/dex/con/int/wis/cha), skillSteps: { <skill>: 1-4 }, loreSteps: { "<Name> Lore": 1-4 }, ' +
   'feats: [{ slug, group: ancestry|class|skill|general|archetype|null (null = bonus feat), ' +
-  'level }], spellcasting: { <key>: { name, tradition, type: prepared|spontaneous|innate|focus, ' +
-  'attribute, slots: { <rank>: count }, proficiency: 1-4, prepared?: { <rank>: [slugs] } } }, ' +
+  'level }], openSlots?: [{ group, level }] (feat slots left empty for the player to choose; ' +
+  'every other slot up to the level needs a feat), spellcasting: { <key>: { name, tradition, ' +
+  'type: prepared|spontaneous|innate|focus, attribute, slots: { <rank>: count }, ' +
+  'proficiency: 1-4, prepared?: { <rank>: [slugs] } } }, ' +
   'spells: [{ slug, rank, entry: <spellcasting key>, signature? }], items: [{ slug, quantity, ' +
   'equipped, held: primary|both|null, grade, upgrades: [slugs] }], customItems: [{ name, type, ' +
   'description, quantity }] (homebrew), credits, upb, xp, heroPoints, hpCurrent, ' +

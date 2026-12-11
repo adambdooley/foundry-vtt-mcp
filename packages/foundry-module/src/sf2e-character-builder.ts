@@ -18,8 +18,9 @@
  *
  * The whole plan is checked before anything is changed (`prepare`): every slug must
  * resolve, every question that applies must have a valid answer, every feat slot the
- * character has at its level must hold one feat it can take there, every spell needs a
- * declared entry, boosts must be complete. A plan that would leave the character
+ * character has at its level must hold one feat it can take there (or be listed in
+ * `openSlots`, left for the player to choose), every spell needs a declared entry, boosts
+ * must be complete. A plan that would leave the character
  * incomplete is refused with the list of problems. The dry run reports the same checks.
  *
  * The plan format is validated by a zod schema on the MCP server
@@ -30,6 +31,15 @@ export interface Sf2eBuildPlanFeat {
   slug: string;
   group: string | null;
   level: number | null;
+}
+
+/**
+ * A feat slot the character has but the player has not chosen a feat for yet (a level-up
+ * still to finish): the build leaves it empty, as a fresh level-up does.
+ */
+export interface Sf2eBuildPlanOpenSlot {
+  group: string;
+  level: number;
 }
 
 /**
@@ -126,6 +136,8 @@ export interface Sf2eBuildPlan {
   /** Lore skills by name, e.g. { "Pahtra Lore": 2 }. */
   loreSteps: Record<string, number>;
   feats: Sf2eBuildPlanFeat[];
+  /** Feat slots left open for the player to choose; every other slot needs a feat. */
+  openSlots?: Sf2eBuildPlanOpenSlot[];
   spellcasting?: Record<string, Sf2eBuildPlanSpellcasting>;
   spells: Sf2eBuildPlanSpell[];
   items: Sf2eBuildPlanItem[];
@@ -243,6 +255,42 @@ const SLOT_CATEGORIES: Record<string, string[]> = {
   skill: ['skill'],
   general: ['general', 'skill'],
 };
+/**
+ * The feat slots a character of this class has at this level ("<group>-<level>"): the
+ * class's ancestry, class, skill and general feat levels, and with the free archetype
+ * variant an archetype slot at every even level, as the character sheet builds them.
+ */
+export function featSlots(
+  classSource: any,
+  characterLevel: number
+): Map<string, { group: string; level: number }> {
+  const slots = new Map<string, { group: string; level: number }>();
+  const levels = (key: string): number[] => classSource?.system?.[key]?.value ?? [];
+  const groups: [string, number[]][] = [
+    ['ancestry', levels('ancestryFeatLevels')],
+    ['class', levels('classFeatLevels')],
+    ['skill', levels('skillFeatLevels')],
+    ['general', levels('generalFeatLevels')],
+  ];
+  if ((game as any).pf2e?.settings?.variants?.fa) {
+    groups.push(['archetype', Array.from({ length: 10 }, (_, i) => 2 * (i + 1))]);
+  }
+  for (const [group, list] of groups) {
+    for (const level of [...list].sort((a, b) => a - b)) {
+      if (level <= characterLevel) slots.set(`${group}-${level}`, { group, level });
+    }
+  }
+  return slots;
+}
+
+/** Why a character has no archetype slot: the free archetype variant is off. */
+function variantHint(group: string | null): string {
+  return group === 'archetype' && !(game as any).pf2e?.settings?.variants?.fa
+    ? ' (archetype slots come with the free archetype variant, which is off; ' +
+        'archetype feats go in class slots)'
+    : '';
+}
+
 /** How deep the system passes answers down: our item, and the items it grants. */
 export const ANSWER_DEPTH = 1;
 const GRANT_DEPTH = 3;
@@ -910,6 +958,9 @@ export class Sf2eCharacterBuilder {
     this.checkFeatCounts(feats);
     const classSource = abc.find(a => a.source.type === 'class')?.source;
     if (classSource) this.checkFeatSlots(classSource, slotted);
+    else if ((plan.openSlots ?? []).length > 0) {
+      this.problem('openSlots: a character without a class has no feat slots');
+    }
     // A feat the build may also grant (a feature's grant, another feat's answer) comes
     // after the items that may grant it; build() adds it only if it is still missing.
     const isTarget = (s: any) => this.grantTargets.has(s._stats.compendiumSource);
@@ -952,49 +1003,28 @@ export class Sf2eCharacterBuilder {
   }
 
   /**
-   * The feat slots the character has at its level: the class's ancestry, class, skill and
-   * general feat levels, and with the free archetype variant an archetype slot at every
-   * even level, as the character sheet builds them.
-   */
-  private featSlots(classSource: any): Map<string, { group: string; level: number }> {
-    const slots = new Map<string, { group: string; level: number }>();
-    const levels = (key: string): number[] => classSource.system?.[key]?.value ?? [];
-    const groups: [string, number[]][] = [
-      ['ancestry', levels('ancestryFeatLevels')],
-      ['class', levels('classFeatLevels')],
-      ['skill', levels('skillFeatLevels')],
-      ['general', levels('generalFeatLevels')],
-    ];
-    if ((game as any).pf2e?.settings?.variants?.fa) {
-      groups.push(['archetype', Array.from({ length: 10 }, (_, i) => 2 * (i + 1))]);
-    }
-    for (const [group, list] of groups) {
-      for (const level of [...list].sort((a, b) => a - b)) {
-        if (level <= this.plan.level) slots.set(`${group}-${level}`, { group, level });
-      }
-    }
-    return slots;
-  }
-
-  /**
    * Every feat slot the character has holds exactly one feat of a kind the slot takes,
    * of at most the slot's level; class slots take the class's feats and archetype feats.
    * Feats without a group are bonus feats (granted, or given by the GM) and take no slot.
    */
   private checkFeatSlots(classSource: any, slotted: { plan: Sf2eBuildPlanFeat; source: any }[]) {
-    const slots = this.featSlots(classSource);
+    const slots = featSlots(classSource, this.plan.level);
+    const open = this.checkOpenSlots(slots);
     const taken = new Map<string, string>();
     const classSlug = itemSlug(classSource);
     for (const { plan: feat, source } of slotted) {
       const key = `${feat.group}-${feat.level}`;
       const where = `the ${feat.group} feat slot at level ${feat.level}`;
       if (!slots.has(key)) {
-        const variant =
-          feat.group === 'archetype' && !(game as any).pf2e?.settings?.variants?.fa
-            ? ' (archetype slots come with the free archetype variant, which is off; ' +
-              'archetype feats go in class slots)'
-            : '';
-        this.problem(`feat "${feat.slug}": the character has no ${where.slice(4)}${variant}`);
+        this.problem(
+          `feat "${feat.slug}": the character has no ${where.slice(4)}${variantHint(feat.group)}`
+        );
+        continue;
+      }
+      if (open.has(key)) {
+        this.problem(
+          `feat "${feat.slug}" is in ${where}, which openSlots leaves open; remove one of the two`
+        );
         continue;
       }
       const other = taken.get(key);
@@ -1029,13 +1059,36 @@ export class Sf2eCharacterBuilder {
       }
     }
     for (const [key, slot] of slots) {
-      if (!taken.has(key)) {
+      if (!taken.has(key) && !open.has(key)) {
         this.problem(
           `the ${slot.group} feat slot at level ${slot.level} is empty ` +
-            `(feats: { "slug": ..., "group": "${slot.group}", "level": ${slot.level} })`
+            `(feats: { "slug": ..., "group": "${slot.group}", "level": ${slot.level} }, or ` +
+            `openSlots: { "group": "${slot.group}", "level": ${slot.level} } to leave it to ` +
+            'the player)'
         );
       }
     }
+  }
+
+  /**
+   * The slots the plan leaves open for the player to choose: each must be a slot the
+   * character has, listed once. Each is reported as a note.
+   */
+  private checkOpenSlots(slots: Map<string, { group: string; level: number }>): Set<string> {
+    const open = new Set<string>();
+    for (const { group, level } of this.plan.openSlots ?? []) {
+      const key = `${group}-${level}`;
+      const where = `the ${group} feat slot at level ${level}`;
+      if (!slots.has(key)) {
+        this.problem(`openSlots: the character has no ${where.slice(4)}${variantHint(group)}`);
+      } else if (open.has(key)) {
+        this.problem(`openSlots lists ${where} twice`);
+      } else {
+        open.add(key);
+        this.report.notes.push(`${where} is left open for the player to choose`);
+      }
+    }
+    return open;
   }
 
   /**

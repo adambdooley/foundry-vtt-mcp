@@ -18,7 +18,8 @@
  *   the lore items.
  * - feats: every feat that is neither a feature of an ABC item nor granted by another
  *   item (the builder recreates those), with group and level from its slot (or
- *   level.taken for a bonus feat).
+ *   level.taken for a bonus feat). A feat slot of the class up to the level that holds no
+ *   feat (a level-up the player has not finished) goes in openSlots, with a warning.
  * - spellcasting and spells: the entries (proficiency, slots, the spells prepared in a
  *   prepared entry's slots) and the spells in them (rank, signature); granted entries
  *   and spells are left out. The plan's entry keys are not kept on the actor: the
@@ -43,6 +44,7 @@ import {
   BOOST_LEVELS,
   FEAT_GROUPS,
   KIND_TYPES,
+  featSlots,
   NON_PHYSICAL_TYPES,
   Sf2eCharacterBuilder,
   choiceFlag,
@@ -56,6 +58,7 @@ import {
   type IndexEntry,
   type Sf2eBuildPlan,
   type Sf2eBuildPlanFeat,
+  type Sf2eBuildPlanOpenSlot,
   type Sf2eBuildPlanItem,
   type Sf2eBuildPlanSpell,
   type Sf2eBuildPlanSpellcasting,
@@ -364,6 +367,7 @@ export class Sf2eCharacterExporter {
       abcSlugs[kind] = await this.slugOf(uuid, kind, item.name);
     }
 
+    const openSlots = this.openFeatSlots(abc.class, level);
     const plan: Sf2eBuildPlan = {
       name: this.name(actor.name ?? source.name),
       level,
@@ -381,6 +385,7 @@ export class Sf2eCharacterExporter {
       skillSteps: this.skillSteps(system),
       loreSteps: this.loreSteps(),
       feats: await this.feats(),
+      ...(openSlots.length > 0 ? { openSlots } : {}),
       spellcasting: {},
       spells: [],
       items: [],
@@ -625,6 +630,26 @@ export class Sf2eCharacterExporter {
       this.exportedItems.push(item);
     }
     return feats;
+  }
+
+  /**
+   * The class's feat slots up to the level that hold no feat: on the actor, as in Foundry,
+   * an empty slot is just no feat item with that location. Any feat there counts, granted
+   * or not, since the slot is then not empty on the sheet.
+   */
+  private openFeatSlots(classItem: any, level: number): Sf2eBuildPlanOpenSlot[] {
+    if (!classItem) return [];
+    const filled = new Set(this.items.filter(i => i.type === 'feat').map(i => i.system?.location));
+    const open: Sf2eBuildPlanOpenSlot[] = [];
+    for (const [key, slot] of featSlots(classItem, level)) {
+      if (filled.has(key)) continue;
+      open.push({ group: slot.group, level: slot.level });
+      this.warn(
+        `The ${slot.group} feat slot at level ${slot.level} is empty; the plan leaves it open ` +
+          '(openSlots) for the player to choose'
+      );
+    }
+    return open;
   }
 
   private async spellcasting(): Promise<{
