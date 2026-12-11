@@ -8,10 +8,17 @@ import { extractPayload } from '../../utils/json-payload.js';
 const slug = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'must be a compendium slug: lower case, digits and dashes');
-/** The flag a question stores its answer under, e.g. "specialization", "bonusFeat". */
+/**
+ * The flag a question stores its answer under, e.g. "specialization", "bonusFeat": the
+ * characters the system's own flags are made of (any script's letters and digits, as its
+ * sluggify keeps them), so a flag from a non-English item name is valid too.
+ */
 const flag = z
   .string()
-  .regex(/^[-A-Za-z0-9]+$/, 'must be the flag of a question (letters, digits)');
+  .regex(
+    /^[-\p{Alphabetic}\p{Mark}\p{Decimal_Number}\p{Join_Control}]+$/u,
+    'must be the flag of a question (letters, digits)'
+  );
 /** An answer: an item slug, a value from the question's list, or an object from that list. */
 const answer = z.union([z.string().min(1), z.record(z.unknown())]);
 const attribute = z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']);

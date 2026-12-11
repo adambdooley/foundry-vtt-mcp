@@ -255,16 +255,36 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function isUuid(value: unknown): value is string {
+export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && /^Compendium\.[^.]+\.[^.]+\.Item\.[A-Za-z0-9]+$/.test(value);
 }
 
-function deepEqual(a: unknown, b: unknown): boolean {
+export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
   const ka = Object.keys(a);
   const kb = Object.keys(b);
   return ka.length === kb.length && ka.every(k => deepEqual((a as any)[k], (b as any)[k]));
+}
+
+/**
+ * How the system equips an item, from its usage (the system's usage table, reduced to
+ * what equipping depends on): held in n hands, implanted, worn in a slot, installed in
+ * another item, or carried (always equipped when carried).
+ */
+export function usageOf(source: any): {
+  kind: 'held' | 'implanted' | 'slot' | 'install' | 'carried';
+  hands: number;
+} {
+  if (source?.type === 'armor') return { kind: 'slot', hands: 0 };
+  const value: string = source?.system?.usage?.value ?? '';
+  if (/^held-in-/.test(value)) return { kind: 'held', hands: value.includes('two-hands') ? 2 : 1 };
+  if (value === 'implanted') return { kind: 'implanted', hands: 0 };
+  if (/^(installed|attached)-/.test(value)) return { kind: 'install', hands: 0 };
+  if (/^worn[a-z]+$/.test(value) && !['wornoronehand', 'wornwhilesleeping'].includes(value)) {
+    return { kind: 'slot', hands: 0 };
+  }
+  return { kind: 'carried', hands: 0 };
 }
 
 function randomId(): string {
@@ -1291,34 +1311,13 @@ export class Sf2eCharacterBuilder {
     }
   }
 
-  /**
-   * How the system equips an item, from its usage (the system's usage table, reduced to
-   * what equipping depends on): held in n hands, implanted, worn in a slot, installed in
-   * another item, or carried (always equipped when carried).
-   */
-  private usageOf(source: any): {
-    kind: 'held' | 'implanted' | 'slot' | 'install' | 'carried';
-    hands: number;
-  } {
-    if (source.type === 'armor') return { kind: 'slot', hands: 0 };
-    const value: string = source.system?.usage?.value ?? '';
-    if (/^held-in-/.test(value))
-      return { kind: 'held', hands: value.includes('two-hands') ? 2 : 1 };
-    if (value === 'implanted') return { kind: 'implanted', hands: 0 };
-    if (/^(installed|attached)-/.test(value)) return { kind: 'install', hands: 0 };
-    if (/^worn[a-z]+$/.test(value) && !['wornoronehand', 'wornwhilesleeping'].includes(value)) {
-      return { kind: 'slot', hands: 0 };
-    }
-    return { kind: 'carried', hands: 0 };
-  }
-
   private applyEquipment(source: any, item: Sf2eBuildPlanItem): void {
     source.system.quantity = item.quantity;
     if (item.grade) {
       if ('grade' in source.system) source.system.grade = item.grade;
       else this.problem(`item "${item.slug}" has no grade, but the plan gives ${item.grade}`);
     }
-    const usage = this.usageOf(source);
+    const usage = usageOf(source);
     const hands = item.held === 'both' ? 2 : item.held ? 1 : 0;
     const equipped: any = { ...(source.system.equipped ?? {}), carryType: 'worn', handsHeld: 0 };
     delete equipped.inSlot;
@@ -1380,7 +1379,7 @@ export class Sf2eCharacterBuilder {
         : /weapon|firearm|crossbow|launcher/.test(usage)
           ? 'weapon'
           : null;
-      if (this.usageOf(source).kind !== 'install') {
+      if (usageOf(source).kind !== 'install') {
         this.problem(`item "${slug}" is not an upgrade (usage ${usage || 'none'})`);
         continue;
       }

@@ -7,6 +7,7 @@ import {
   type Sf2eBuildPlan,
   type Sf2eBuildReport,
 } from './sf2e-character-builder.js';
+import { exportSf2eCharacter, type Sf2eExportResult } from './sf2e-character-exporter.js';
 
 // The same five characters foundry.utils.escapeHTML replaces in v14, kept local because
 // that helper isn't confirmed in v13, this module's minimum.
@@ -8376,6 +8377,26 @@ export class FoundryDataAccess {
       );
       if (!inside) await folder.delete();
     });
+  }
+
+  /**
+   * Export a Starfinder 2e character as a build plan for sf2eBuildCharacter (see
+   * sf2e-character-exporter.ts). Read-only: nothing is created, changed or opened. The
+   * plan is checked with the builder's own dry run; what it cannot express is listed in
+   * the warnings.
+   */
+  async sf2eExportCharacter(request: { actorIdentifier: string }): Promise<Sf2eExportResult> {
+    this.validateFoundryState();
+    if ((game as any).system?.id !== 'sf2e') {
+      throw new Error(
+        `Starfinder 2e character exports need the sf2e system (active: ${(game as any).system?.id})`
+      );
+    }
+    if (typeof request?.actorIdentifier !== 'string' || request.actorIdentifier === '') {
+      throw new Error('actorIdentifier is required');
+    }
+    const actor = this.findSf2eBuildTarget(request.actorIdentifier);
+    return exportSf2eCharacter(actor);
   }
 
   /** The character to fill or rebuild: by id, or by a name no other actor has. */

@@ -126,7 +126,8 @@ export function makeItem(source: any, actor?: any) {
     for (const [key, value] of Object.entries(clone(changes))) setPath(item, key, value);
     return item;
   });
-  item.actor = actor;
+  // Not enumerable, as on a Foundry document: toObject() and JSON leave the parent out.
+  Object.defineProperty(item, 'actor', { value: actor, enumerable: false, writable: true });
   return item;
 }
 

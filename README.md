@@ -115,11 +115,12 @@ Once connected, ask Claude Desktop:
 
 ## Features
 
-- **51 MCP Tools** that allow Claude to interact with Foundry
+- **52 MCP Tools** that allow Claude to interact with Foundry
 - **D&D 5e NPC Creation Suite**: Build complete NPCs from prompts — stat block, attacks, saves, auras, and spellcasting
 - **Mongoose Traveller 2e (mgt2e) Support**: Full actor lifecycle — create/update/delete travellers, NPCs, creatures, and spacecraft with skill shorthand normalisation; creature compendium index with characteristic DMs; weapon-trait enum reference
 - **WFRP4e Support**: Character reading plus editing — update characteristics, wounds, skills and careers, and add or remove items on existing actors
 - **Starfinder 2e Character Builder**: Build a player character from a JSON build plan — ancestry, heritage, background, class, boosts, skills, feats, spells and equipment from the sf2e compendiums, with the questions on the sheet answered from the plan instead of dialogs; the plan is checked completely before anything changes, a failed rebuild puts the character back as it was, and a GM-only copy of a character being rebuilt is kept in the "sf2e builder backups" folder until the build is done
+- **Starfinder 2e Character Export**: Turn an existing character into a JSON build plan for the character builder, read-only, to back up, move or share it; the plan rebuilds the character it states, and whatever it cannot carry (portrait, effects, edited items, loaded ammunition, current resource pools, homebrew) is listed as a warning
 - **Generic Actor CRUD**: `manage-actors` creates, updates, and deletes actors of any type on any system; also updates and deletes embedded items
 - **Character Management**: Access stats, abilities, inventory, and detailed entity information
 - **Token Manipulation**: Move, update, delete tokens and manage status conditions
@@ -187,6 +188,7 @@ Once connected, ask Claude Desktop:
 - **49** wfrp4e-update-actor (WFRP4e Only)
 - **50** wfrp4e-add-items (WFRP4e Only)
 - **51** sf2e-build-character (Starfinder 2e Only)
+- **52** sf2e-export-character (Starfinder 2e Only, read-only)
 
 ## Settings
 
