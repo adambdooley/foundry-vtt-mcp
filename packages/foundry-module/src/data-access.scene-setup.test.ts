@@ -38,6 +38,7 @@ function makeScene(version: 13 | 14 = 14) {
     walls: { contents: [{ id: 'w1' }, { id: 'w2' }], size: 2 },
     lights: { contents: [{ id: 'l1' }], size: 1 },
     drawings: { contents: [{ id: 'd1' }], size: 1 },
+    tiles: { contents: [{ id: 't1' }], size: 1 },
     levels: version === 14 ? { size: 1 } : undefined,
     firstLevel: version === 14 ? firstLevel : undefined,
     update: vi.fn().mockResolvedValue({}),
@@ -72,6 +73,7 @@ function stubWorld(
   vi.stubGlobal('game', {
     ready: true,
     world: { id: 'world-1' },
+    release: { generation: version },
     user: { id: 'gm', name: 'GM', isGM: true },
     settings: { get: () => options.writesAllowed ?? true },
     scenes: { contents: options.scenes ?? [] },
@@ -550,6 +552,99 @@ describe('scene setup', () => {
     });
   });
 
+  describe('addSceneElements: tiles', () => {
+    it('anchors tiles at their centre on v14 and sizes them in grid spaces', async () => {
+      const scene = makeScene(14);
+      stubWorld({ scenes: [scene], version: 14 });
+
+      const result = await access().addSceneElements({
+        scene_identifier: 'sc1',
+        tiles: [{ image: 'props/barricade.webp', x: 2, y: 3, width: 4, height: 2, locked: true }],
+      });
+
+      const [type, docs] = scene.createEmbeddedDocuments.mock.calls[0];
+      expect(type).toBe('Tile');
+      // top-left (420 + 280, 560 + 420) plus half of 560 x 280
+      expect(docs[0]).toEqual({
+        texture: { src: 'props/barricade.webp' },
+        x: 980,
+        y: 1120,
+        width: 560,
+        height: 280,
+        locked: true,
+      });
+      expect(result.tiles).toMatchObject({ created: 1, deleted: 0 });
+    });
+
+    it('uses the top-left corner on v13', async () => {
+      const scene = makeScene(13);
+      stubWorld({ scenes: [scene], version: 13 });
+
+      await access().addSceneElements({
+        scene_identifier: 'sc1',
+        tiles: [{ image: 'props/cart.webp', x: 2, y: 3, width: 1, height: 1 }],
+      });
+
+      expect(scene.createEmbeddedDocuments.mock.calls[0][1][0]).toMatchObject({ x: 700, y: 980 });
+    });
+
+    it("defaults to the image's size and keeps its proportions when one side is given", async () => {
+      const scene = makeScene(13);
+      stubWorld({ scenes: [scene], version: 13 });
+
+      await access().addSceneElements({
+        scene_identifier: 'sc1',
+        units: 'pixels',
+        tiles: [
+          { image: 'props/a.webp', x: 0, y: 0 },
+          { image: 'props/b.webp', x: 0, y: 0, width: 364 },
+        ],
+      });
+
+      const docs = scene.createEmbeddedDocuments.mock.calls[0][1];
+      // FakeImage is 3640 x 5460
+      expect(docs[0]).toMatchObject({ width: 3640, height: 5460 });
+      expect(docs[1]).toMatchObject({ width: 364, height: 546 });
+    });
+
+    it('fails before creating anything when a tile image is missing', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+
+      await expect(
+        access().addSceneElements({
+          scene_identifier: 'sc1',
+          clear_existing: true,
+          walls: [
+            {
+              points: [
+                [0, 0],
+                [1, 0],
+              ],
+            },
+          ],
+          tiles: [{ image: 'props/missing.webp', x: 1, y: 1, width: 1, height: 1 }],
+        })
+      ).rejects.toThrow(/Could not load tile 1 image "props\/missing.webp".*Nothing was changed/);
+      expect(scene.createEmbeddedDocuments).not.toHaveBeenCalled();
+      expect(scene.deleteEmbeddedDocuments).not.toHaveBeenCalled();
+    });
+
+    it('replaces only the tiles when only tiles are passed', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+
+      await access().addSceneElements({
+        scene_identifier: 'sc1',
+        clear_existing: true,
+        tiles: [{ image: 'props/a.webp', x: 1, y: 1, width: 1, height: 1 }],
+      });
+
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledTimes(1);
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('Tile', ['t1']);
+    });
+  });
+
   describe('addSceneElements: replacing safely', () => {
     const wall = {
       points: [
@@ -670,7 +765,7 @@ describe('scene setup', () => {
       const scene = makeScene();
       stubWorld({ scenes: [scene] });
       await expect(access().addSceneElements({ scene_identifier: 'sc1' })).rejects.toThrow(
-        /at least one of walls, lights or drawings/
+        /at least one of walls, lights, drawings or tiles/
       );
     });
   });

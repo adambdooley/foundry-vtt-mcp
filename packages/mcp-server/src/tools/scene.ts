@@ -19,6 +19,7 @@ const COORDINATE_UNITS = ['grid', 'pixels'] as const;
 const MAX_WALL_SEGMENTS = 1000;
 const MAX_LIGHTS = 200;
 const MAX_DRAWINGS = 200;
+const MAX_TILES = 100;
 const DRAWING_SHAPES = ['rectangle', 'ellipse', 'polygon', 'text'] as const;
 
 /** Foundry stores colours as #rrggbb; names like "orange" are rejected by Foundry. */
@@ -108,6 +109,20 @@ const drawingSchema = z
   })
   .strict();
 
+const tileSchema = z
+  .object({
+    image: z.string().min(1),
+    x: z.number(),
+    y: z.number(),
+    width: z.number().positive().optional(),
+    height: z.number().positive().optional(),
+    rotation: z.number().min(-360).max(360).optional(),
+    alpha: z.number().min(0).max(1).optional(),
+    hidden: z.boolean().optional(),
+    locked: z.boolean().optional(),
+  })
+  .strict();
+
 const addSceneElementsSchema = z
   .object({
     scene_identifier: z.string().min(1),
@@ -116,9 +131,10 @@ const addSceneElementsSchema = z
     walls: z.array(wallSchema).min(1).optional(),
     lights: z.array(lightSchema).min(1).max(MAX_LIGHTS).optional(),
     drawings: z.array(drawingSchema).min(1).max(MAX_DRAWINGS).optional(),
+    tiles: z.array(tileSchema).min(1).max(MAX_TILES).optional(),
   })
-  .refine(d => d.walls || d.lights || d.drawings, {
-    message: 'Pass at least one of walls, lights or drawings',
+  .refine(d => d.walls || d.lights || d.drawings || d.tiles, {
+    message: 'Pass at least one of walls, lights, drawings or tiles',
   });
 
 /** Number of straight segments a wall polyline expands into. */
@@ -325,10 +341,11 @@ export class SceneTools {
       {
         name: 'add-scene-elements',
         description:
-          'Add walls and doors, light sources and drawings to a scene in one call; pass any of walls, lights ' +
-          'and drawings. With clear_existing, the existing elements of each kind passed are replaced: the new ' +
+          'Add walls and doors, light sources, drawings and tiles (images such as a barricade, a cart or a ' +
+          'bridge drawn over the map) to a scene in one call; pass any of walls, lights, drawings and tiles. ' +
+          'With clear_existing, the existing elements of each kind passed are replaced: the new ' +
           'ones are created first and the old ones deleted only when all were created, so a failed call ' +
-          `leaves the scene unchanged. ${COORDINATE_HELP} Drawing sizes use the same units.`,
+          `leaves the scene unchanged. ${COORDINATE_HELP} Drawing and tile sizes use the same units.`,
         inputSchema: {
           type: 'object',
           properties: {
@@ -342,7 +359,7 @@ export class SceneTools {
             clear_existing: {
               type: 'boolean',
               description:
-                'Replace the existing walls, lights or drawings: only the kinds passed in this call (default: false)',
+                'Replace the existing walls, lights, drawings or tiles: only the kinds passed in this call (default: false)',
               default: false,
             },
             walls: {
@@ -438,6 +455,31 @@ export class SceneTools {
                   hidden: { type: 'boolean', description: 'Visible to the GM only' },
                   locked: { type: 'boolean', description: 'Lock against accidental editing' },
                 },
+              },
+            },
+            tiles: {
+              type: 'array',
+              description:
+                'Tiles: images placed on the map, e.g. a barricade, a cart, a bridge or a prop. x, y is the ' +
+                "top-left corner; width and height default to the image's own size (give one of them to " +
+                `scale the image proportionally). At most ${MAX_TILES} per call.`,
+              items: {
+                type: 'object',
+                properties: {
+                  image: {
+                    type: 'string',
+                    description: 'Image path relative to the Foundry Data folder',
+                  },
+                  x: { type: 'number', description: 'Left edge' },
+                  y: { type: 'number', description: 'Top edge' },
+                  width: { type: 'number', description: 'Width (default: image width)' },
+                  height: { type: 'number', description: 'Height (default: image height)' },
+                  rotation: { type: 'number', description: 'Rotation in degrees' },
+                  alpha: { type: 'number', description: 'Opacity 0-1' },
+                  hidden: { type: 'boolean', description: 'Visible to the GM only' },
+                  locked: { type: 'boolean', description: 'Lock against accidental editing' },
+                },
+                required: ['image', 'x', 'y'],
               },
             },
           },

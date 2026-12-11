@@ -48,6 +48,18 @@ interface SceneLightInput {
   hidden?: boolean;
 }
 
+interface SceneTileInput {
+  image: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  rotation?: number;
+  alpha?: number;
+  hidden?: boolean;
+  locked?: boolean;
+}
+
 interface SceneDrawingInput {
   shape?: 'rectangle' | 'ellipse' | 'polygon' | 'text';
   x?: number;
@@ -8172,14 +8184,17 @@ export class FoundryDataAccess {
    * Load an image the way the browser will and return its natural size.
    * Also confirms the path exists before a scene is pointed at it.
    */
-  private loadImageSize(src: string): Promise<{ width: number; height: number }> {
+  private loadImageSize(
+    src: string,
+    label = 'background image'
+  ): Promise<{ width: number; height: number }> {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
       img.onerror = () =>
         reject(
           new Error(
-            `Could not load background image "${src}". Use a path relative to the Foundry Data folder, e.g. "maps/forest.jpg".`
+            `Could not load ${label} "${src}". Use a path relative to the Foundry Data folder, e.g. "maps/forest.jpg".`
           )
         );
       img.src = src;
@@ -8567,7 +8582,54 @@ export class FoundryDataAccess {
   }
 
   /**
-   * Add walls, lights and drawings to a scene in one call.
+   * Tile documents (images placed on the map). x/y is the tile's top-left corner; width and
+   * height default to the image's own size. Foundry v14 anchors a Tile at its centre, v13 at
+   * its top-left corner, so the position is converted for the running version.
+   */
+  private async buildTileDocs(
+    scene: any,
+    units: 'grid' | 'pixels',
+    tiles: SceneTileInput[]
+  ): Promise<any[]> {
+    const scale = units === 'grid' ? (scene.dimensions?.size ?? scene.grid?.size ?? 100) : 1;
+    const centreAnchored = Number((game as any).release?.generation ?? 0) >= 14;
+    const docs: any[] = [];
+    for (const [i, t] of tiles.entries()) {
+      let width = t.width !== undefined ? Math.round(t.width * scale) : undefined;
+      let height = t.height !== undefined ? Math.round(t.height * scale) : undefined;
+      if (width === undefined || height === undefined) {
+        const size = await this.loadImageSize(t.image, `tile ${i + 1} image`);
+        if (width === undefined && height === undefined) {
+          width = size.width;
+          height = size.height;
+        } else if (width === undefined) {
+          width = Math.round((size.width * (height as number)) / size.height);
+        } else {
+          height = Math.round((size.height * width) / size.width);
+        }
+      } else {
+        // Fail on a wrong path here rather than leave a tile with a broken image.
+        await this.loadImageSize(t.image, `tile ${i + 1} image`);
+      }
+      const [left, top] = this.toCanvasPoint(scene, units, [t.x, t.y]);
+      const doc: Record<string, any> = {
+        texture: { src: t.image },
+        x: centreAnchored ? left + Math.round((width as number) / 2) : left,
+        y: centreAnchored ? top + Math.round((height as number) / 2) : top,
+        width,
+        height,
+      };
+      if (t.rotation !== undefined) doc.rotation = t.rotation;
+      if (t.alpha !== undefined) doc.alpha = t.alpha;
+      if (t.hidden !== undefined) doc.hidden = t.hidden;
+      if (t.locked !== undefined) doc.locked = t.locked;
+      docs.push(doc);
+    }
+    return docs;
+  }
+
+  /**
+   * Add walls, lights, drawings and tiles to a scene in one call.
    *
    * With clear_existing, the existing elements of each kind passed are replaced. The new
    * elements are created first and the old ones deleted only after every kind was created,
@@ -8581,6 +8643,7 @@ export class FoundryDataAccess {
     walls?: SceneWallInput[];
     lights?: SceneLightInput[];
     drawings?: SceneDrawingInput[];
+    tiles?: SceneTileInput[];
   }): Promise<any> {
     this.validateFoundryState();
     this.requireSceneWritePermission('modifyScene', 'addSceneElements', options);
@@ -8598,7 +8661,7 @@ export class FoundryDataAccess {
         ? this.buildWallDocs(scene, units, options.walls)
         : undefined;
       const kinds: Array<{
-        key: 'walls' | 'lights' | 'drawings';
+        key: 'walls' | 'lights' | 'drawings' | 'tiles';
         type: string;
         collection: string;
         docs: any[];
@@ -8620,7 +8683,15 @@ export class FoundryDataAccess {
           docs: this.buildDrawingDocs(scene, units, options.drawings),
         });
       }
-      if (!kinds.length) throw new Error('Pass at least one of walls, lights or drawings');
+      if (options.tiles?.length) {
+        kinds.push({
+          key: 'tiles',
+          type: 'Tile',
+          collection: 'tiles',
+          docs: await this.buildTileDocs(scene, units, options.tiles),
+        });
+      }
+      if (!kinds.length) throw new Error('Pass at least one of walls, lights, drawings or tiles');
 
       // Remember what is there now, before anything is created.
       const oldIds: Record<string, string[]> = {};
@@ -8650,7 +8721,9 @@ export class FoundryDataAccess {
           );
         }
         result[kind.key] = { created: docs.length, deleted: 0 };
-        if (kind.key === 'drawings') result.drawings.ids = docs.map((doc: any) => doc.id);
+        if (kind.key === 'drawings' || kind.key === 'tiles') {
+          result[kind.key].ids = docs.map((doc: any) => doc.id);
+        }
       }
       if (walls) result.walls.skippedZeroLength = walls.skipped;
 
@@ -8672,6 +8745,7 @@ export class FoundryDataAccess {
           walls: walls?.docs.length ?? 0,
           lights: options.lights?.length ?? 0,
           drawings: options.drawings?.length ?? 0,
+          tiles: options.tiles?.length ?? 0,
         },
         'success'
       );

@@ -369,7 +369,7 @@ describe('add-scene-elements: combined', () => {
   it('needs at least one kind of element', async () => {
     const { tools, query } = makeTools();
     await expect(tools.handleAddSceneElements({ scene_identifier: 'sc1' })).rejects.toThrow(
-      /at least one of walls, lights or drawings/
+      /at least one of walls, lights, drawings or tiles/
     );
     expect(query).not.toHaveBeenCalled();
   });
@@ -394,6 +394,29 @@ describe('add-scene-elements: combined', () => {
         drawings: [{ x: 1, y: 1, width: 2, height: 1, fill_color: 'brown' }],
       })
     ).rejects.toThrow(/#rrggbb/);
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe('add-scene-elements: tiles', () => {
+  it('forwards tiles and checks their fields', async () => {
+    const { tools, query } = makeTools();
+
+    await tools.handleAddSceneElements({
+      scene_identifier: 'sc1',
+      tiles: [{ image: 'props/barricade.webp', x: 2, y: 3, width: 4 }],
+    });
+    expect(query).toHaveBeenCalledWith(
+      'foundry-mcp-bridge.add-scene-elements',
+      expect.objectContaining({ tiles: [{ image: 'props/barricade.webp', x: 2, y: 3, width: 4 }] })
+    );
+
+    query.mockClear();
+    const add = (t: any) => tools.handleAddSceneElements({ scene_identifier: 'sc1', tiles: [t] });
+    await expect(add({ x: 1, y: 1 })).rejects.toThrow();
+    await expect(add({ image: 'a.webp', x: 1, y: 1, width: 0 })).rejects.toThrow();
+    await expect(add({ image: 'a.webp', x: 1, y: 1, alpha: 2 })).rejects.toThrow();
+    await expect(add({ image: 'a.webp', x: 1, y: 1, src: 'b.webp' })).rejects.toThrow();
     expect(query).not.toHaveBeenCalled();
   });
 });
