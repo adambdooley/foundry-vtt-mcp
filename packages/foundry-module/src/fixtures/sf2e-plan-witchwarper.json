@@ -1,0 +1,495 @@
+{
+  "name": "Seren Vale",
+  "level": 20,
+  "xp": 0,
+  "heroPoints": 1,
+  "credits": 90000,
+  "ancestry": "android",
+  "heritage": "networked-android",
+  "background": "dataphile",
+  "class": "witchwarper",
+  "choices": {
+    "paradox": {
+      "paradox": "analyst"
+    },
+    "anchor": {
+      "anchor": "tangible-object"
+    }
+  },
+  "boosts": {
+    "ancestry": ["con"],
+    "background": ["int", "wis"],
+    "levels": {
+      "1": ["int", "dex", "con", "wis"],
+      "5": ["int", "dex", "con", "wis"],
+      "10": ["int", "dex", "con", "str"],
+      "15": ["int", "dex", "con", "wis"],
+      "20": ["int", "dex", "con", "cha"]
+    }
+  },
+  "skillSteps": {
+    "computers": 4,
+    "arcana": 4,
+    "occultism": 3,
+    "society": 2,
+    "medicine": 1,
+    "diplomacy": 1,
+    "stealth": 1,
+    "crafting": 1,
+    "piloting": 1,
+    "nature": 1,
+    "religion": 1
+  },
+  "loreSteps": {
+    "Infosphere Lore": 1
+  },
+  "feats": [
+    {
+      "slug": "quickened-processor",
+      "group": "ancestry",
+      "level": 1
+    },
+    {
+      "slug": "fundamental-understanding",
+      "group": "class",
+      "level": 2
+    },
+    {
+      "slug": "open-source-research",
+      "group": "skill",
+      "level": 2
+    },
+    {
+      "slug": "untrained-improvisation",
+      "group": "general",
+      "level": 3
+    },
+    {
+      "slug": "quantum-recycle",
+      "group": "class",
+      "level": 4
+    },
+    {
+      "slug": "combat-hack",
+      "group": "skill",
+      "level": 4
+    },
+    {
+      "slug": "advanced-targeting-system",
+      "group": "ancestry",
+      "level": 5
+    },
+    {
+      "slug": "predict-outcome",
+      "group": "class",
+      "level": 6
+    },
+    {
+      "slug": "arcane-sense",
+      "group": "skill",
+      "level": 6
+    },
+    {
+      "slug": "incredible-initiative",
+      "group": "general",
+      "level": 7
+    },
+    {
+      "slug": "advanced-warp",
+      "group": "class",
+      "level": 8
+    },
+    {
+      "slug": "fool-the-camera",
+      "group": "skill",
+      "level": 8
+    },
+    {
+      "slug": "repair-module",
+      "group": "ancestry",
+      "level": 9
+    },
+    {
+      "slug": "quickened-casting",
+      "group": "class",
+      "level": 10
+    },
+    {
+      "slug": "quick-identification",
+      "group": "skill",
+      "level": 10
+    },
+    {
+      "slug": "toughness",
+      "group": "general",
+      "level": 11
+    },
+    {
+      "slug": "greater-warp",
+      "group": "class",
+      "level": 12
+    },
+    {
+      "slug": "trick-magic-item",
+      "group": "skill",
+      "level": 12
+    },
+    {
+      "slug": "revivification-protocol",
+      "group": "ancestry",
+      "level": 13
+    },
+    {
+      "slug": "multiverse-magic",
+      "group": "class",
+      "level": 14
+    },
+    {
+      "slug": "hologram-skeptic",
+      "group": "skill",
+      "level": 14
+    },
+    {
+      "slug": "fleet",
+      "group": "general",
+      "level": 15
+    },
+    {
+      "slug": "zone-overlap",
+      "group": "class",
+      "level": 16
+    },
+    {
+      "slug": "phishing-expertise",
+      "group": "skill",
+      "level": 16
+    },
+    {
+      "slug": "memory-matrix",
+      "group": "ancestry",
+      "level": 17
+    },
+    {
+      "slug": "infinite-magic",
+      "group": "class",
+      "level": 18
+    },
+    {
+      "slug": "programmer",
+      "group": "skill",
+      "level": 18
+    },
+    {
+      "slug": "diehard",
+      "group": "general",
+      "level": 19
+    },
+    {
+      "slug": "quantum-negation",
+      "group": "class",
+      "level": 20
+    },
+    {
+      "slug": "unified-theory",
+      "group": "skill",
+      "level": 20
+    }
+  ],
+  "spellcasting": {
+    "witchwarper": {
+      "name": "Arcane Spontaneous Spells",
+      "tradition": "arcane",
+      "type": "spontaneous",
+      "attribute": "int",
+      "proficiency": 4,
+      "slots": {
+        "1": 4,
+        "2": 4,
+        "3": 4,
+        "4": 4,
+        "5": 4,
+        "6": 4,
+        "7": 4,
+        "8": 4,
+        "9": 4,
+        "10": 1
+      }
+    },
+    "warp-spells": {
+      "name": "Warp Spells",
+      "tradition": "arcane",
+      "type": "focus",
+      "attribute": "int",
+      "proficiency": 4
+    }
+  },
+  "spells": [
+    {
+      "slug": "analyze-target",
+      "rank": 0,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "daze",
+      "rank": 0,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "detect-magic",
+      "rank": 0,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "electric-arc",
+      "rank": 0,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "figment",
+      "rank": 0,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "sure-strike",
+      "rank": 1,
+      "entry": "witchwarper",
+      "signature": true
+    },
+    {
+      "slug": "charm",
+      "rank": 1,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "command",
+      "rank": 1,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "alarm",
+      "rank": 1,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "sift-the-sphere",
+      "rank": 2,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "blur",
+      "rank": 2,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "darkvision",
+      "rank": 2,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "dispel-magic",
+      "rank": 2,
+      "entry": "witchwarper",
+      "signature": true
+    },
+    {
+      "slug": "hypercognition",
+      "rank": 3,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "fireball",
+      "rank": 3,
+      "entry": "witchwarper",
+      "signature": true
+    },
+    {
+      "slug": "blindness",
+      "rank": 3,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "clairaudience",
+      "rank": 3,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "translocate",
+      "rank": 4,
+      "entry": "witchwarper",
+      "signature": true
+    },
+    {
+      "slug": "confusion",
+      "rank": 4,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "fire-shield",
+      "rank": 4,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "flicker",
+      "rank": 4,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "subjective-reality",
+      "rank": 5,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "banishment",
+      "rank": 5,
+      "entry": "witchwarper",
+      "signature": true
+    },
+    {
+      "slug": "sending",
+      "rank": 5,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "hallucination",
+      "rank": 5,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "truesight",
+      "rank": 6,
+      "entry": "witchwarper",
+      "signature": true
+    },
+    {
+      "slug": "chain-lightning",
+      "rank": 6,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "disintegrate",
+      "rank": 6,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "mislead",
+      "rank": 6,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "retrocognition",
+      "rank": 7,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "contingency",
+      "rank": 7,
+      "entry": "witchwarper",
+      "signature": true
+    },
+    {
+      "slug": "energy-aegis",
+      "rank": 7,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "project-image",
+      "rank": 7,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "disappearance",
+      "rank": 8,
+      "entry": "witchwarper",
+      "signature": true
+    },
+    {
+      "slug": "earthquake",
+      "rank": 8,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "gravity-field",
+      "rank": 8,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "uncontrollable-dance",
+      "rank": 8,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "foresight",
+      "rank": 9,
+      "entry": "witchwarper",
+      "signature": true
+    },
+    {
+      "slug": "implosion",
+      "rank": 9,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "metamorphosis",
+      "rank": 9,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "telekinetic-tantrum",
+      "rank": 9,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "freeze-time",
+      "rank": 10,
+      "entry": "witchwarper"
+    },
+    {
+      "slug": "warp-probability",
+      "rank": 1,
+      "entry": "warp-spells"
+    },
+    {
+      "slug": "alternate-outcome",
+      "rank": 4,
+      "entry": "warp-spells"
+    },
+    {
+      "slug": "quantum-analysis",
+      "rank": 6,
+      "entry": "warp-spells"
+    }
+  ],
+  "items": [
+    {
+      "slug": "abadarcorp-travel-suit",
+      "quantity": 1,
+      "equipped": true,
+      "held": null,
+      "grade": "elite",
+      "upgrades": ["force-field-elite"]
+    },
+    {
+      "slug": "laser-pistol",
+      "quantity": 1,
+      "equipped": true,
+      "held": "primary",
+      "grade": "elite"
+    },
+    {
+      "slug": "battery-commercial",
+      "quantity": 4,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "comm-unit",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    }
+  ],
+  "customItems": [],
+  "keyAttribute": "int"
+}

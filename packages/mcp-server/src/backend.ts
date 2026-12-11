@@ -25,6 +25,7 @@ import { PlaylistTools } from './tools/playlist.js';
 
 import { ActorCreationTools } from './tools/actor-creation.js';
 import { ActorManagementTools } from './tools/actor-management.js';
+import { Sf2eBuildCharacterTools } from './tools/sf2e/build-character.js';
 import { EffectManagementTools } from './tools/effect-management.js';
 
 import { QuestCreationTools } from './tools/quest-creation.js';
@@ -1199,6 +1200,7 @@ async function startBackend(): Promise<void> {
 
   const actorCreationTools = new ActorCreationTools({ foundryClient, logger });
   const actorManagementTools = new ActorManagementTools({ foundryClient, logger, systemRegistry });
+  const sf2eBuildCharacterTools = new Sf2eBuildCharacterTools({ foundryClient, logger });
   const effectManagementTools = new EffectManagementTools({ foundryClient, logger });
 
   const dsa5CharacterCreator = new DSA5CharacterCreator({ foundryClient, logger });
@@ -1431,6 +1433,7 @@ async function startBackend(): Promise<void> {
 
     ...actorCreationTools.getToolDefinitions(),
     ...actorManagementTools.getToolDefinitions(),
+    ...sf2eBuildCharacterTools.getToolDefinitions(),
     ...effectManagementTools.getToolDefinitions(),
 
     ...dsa5CharacterCreator.getToolDefinitions(),
@@ -1616,6 +1619,11 @@ async function startBackend(): Promise<void> {
 
                 case 'manage-actors':
                   result = await actorManagementTools.handleManageActors(args);
+
+                  break;
+
+                case 'sf2e-build-character':
+                  result = await sf2eBuildCharacterTools.handleBuildCharacter(args);
 
                   break;
 

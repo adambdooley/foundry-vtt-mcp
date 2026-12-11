@@ -1,0 +1,157 @@
+{
+  "name": "Test Operative",
+  "level": 4,
+  "xp": 50,
+  "heroPoints": null,
+  "hpCurrent": null,
+  "focusCurrent": null,
+  "credits": 1962,
+  "upb": 0,
+  "ancestry": "android",
+  "heritage": "artificial-scion-android",
+  "background": "starfinder-trapsmith",
+  "class": "operative",
+  "choices": {
+    "operatives-specialization": {
+      "specialization": "sniper"
+    },
+    "sniper": {
+      "feat": "experienced-smuggler",
+      "bonusFeat": "keep-them-in-your-sights"
+    },
+    "ancestral-paragon": {
+      "ancestralParagon": "internal-compartment"
+    },
+    "terrain-stalker": {
+      "terrainStalker": "rubble"
+    }
+  },
+  "boosts": {
+    "ancestry": ["str"],
+    "background": ["dex", "int"],
+    "levels": {
+      "1": ["str", "dex", "int", "wis"]
+    }
+  },
+  "skillSteps": {
+    "athletics": 1,
+    "crafting": 1,
+    "piloting": 1,
+    "society": 1,
+    "acrobatics": 1,
+    "occultism": 1,
+    "computers": 1
+  },
+  "loreSteps": {},
+  "feats": [
+    {
+      "slug": "nanite-surge",
+      "group": "ancestry",
+      "level": 1
+    },
+    {
+      "slug": "experienced-smuggler",
+      "group": null,
+      "level": null
+    },
+    {
+      "slug": "mobile-aim",
+      "group": "class",
+      "level": 1
+    },
+    {
+      "slug": "peek",
+      "group": "class",
+      "level": 2
+    },
+    {
+      "slug": "automatic-knowledge",
+      "group": "skill",
+      "level": 2
+    },
+    {
+      "slug": "ancestral-paragon",
+      "group": "general",
+      "level": 3
+    },
+    {
+      "slug": "internal-compartment",
+      "group": null,
+      "level": null
+    },
+    {
+      "slug": "terrain-stalker",
+      "group": "skill",
+      "level": 3
+    },
+    {
+      "slug": "hampering-shot",
+      "group": "class",
+      "level": 4
+    },
+    {
+      "slug": "quick-repair",
+      "group": "skill",
+      "level": 4
+    }
+  ],
+  "spells": [],
+  "items": [
+    {
+      "slug": "assassin-rifle",
+      "quantity": 1,
+      "equipped": true,
+      "held": "both",
+      "grade": "advanced"
+    },
+    {
+      "slug": "second-skin",
+      "quantity": 1,
+      "equipped": true,
+      "held": null,
+      "grade": "tactical"
+    },
+    {
+      "slug": "basic-environmental-protection",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "climbing-kit-commercial",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "projectile-ammo",
+      "quantity": 4,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "rotating-pistol",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": "advanced"
+    },
+    {
+      "slug": "arc-pistol",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "knife",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    }
+  ]
+}

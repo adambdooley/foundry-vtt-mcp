@@ -1,0 +1,380 @@
+{
+  "name": "Ilse Varga",
+  "level": 12,
+  "xp": 0,
+  "heroPoints": 1,
+  "credits": 2500,
+  "ancestry": "human",
+  "heritage": "skilled-human",
+  "background": "coder",
+  "class": "technomancer",
+  "choices": {
+    "skilled-human": {
+      "skill": "medicine"
+    },
+    "programming-language": {
+      "programmingLanguage": "viper"
+    },
+    "paradox": {
+      "paradox": "precog"
+    }
+  },
+  "boosts": {
+    "ancestry": ["int", "dex"],
+    "background": ["int", "con"],
+    "levels": {
+      "1": ["int", "dex", "con", "wis"],
+      "5": ["int", "dex", "con", "wis"],
+      "10": ["int", "dex", "con", "cha"]
+    }
+  },
+  "skillSteps": {
+    "arcana": 2,
+    "computers": 3,
+    "occultism": 3,
+    "medicine": 2,
+    "crafting": 1,
+    "society": 1,
+    "diplomacy": 1,
+    "stealth": 1,
+    "thievery": 1,
+    "piloting": 1,
+    "nature": 1
+  },
+  "loreSteps": {
+    "Technology Lore": 1
+  },
+  "feats": [
+    {
+      "slug": "cooperative-nature",
+      "group": "ancestry",
+      "level": 1
+    },
+    {
+      "slug": "universal-spell-bus",
+      "group": null,
+      "level": 1
+    },
+    {
+      "slug": "witchwarper-dedication",
+      "group": "class",
+      "level": 2
+    },
+    {
+      "slug": "open-source-research",
+      "group": "skill",
+      "level": 2
+    },
+    {
+      "slug": "untrained-improvisation",
+      "group": "general",
+      "level": 3
+    },
+    {
+      "slug": "basic-witchwarper-spellcasting",
+      "group": "class",
+      "level": 4
+    },
+    {
+      "slug": "combat-hack",
+      "group": "skill",
+      "level": 4
+    },
+    {
+      "slug": "ancestral-memory",
+      "group": "ancestry",
+      "level": 5
+    },
+    {
+      "slug": "advanced-magic-hack",
+      "group": "class",
+      "level": 6
+    },
+    {
+      "slug": "arcane-sense",
+      "group": "skill",
+      "level": 6
+    },
+    {
+      "slug": "incredible-initiative",
+      "group": "general",
+      "level": 7
+    },
+    {
+      "slug": "split-tunneling",
+      "group": "class",
+      "level": 8
+    },
+    {
+      "slug": "fool-the-camera",
+      "group": "skill",
+      "level": 8
+    },
+    {
+      "slug": "cooperative-soul",
+      "group": "ancestry",
+      "level": 9
+    },
+    {
+      "slug": "greater-magic-hack",
+      "group": "class",
+      "level": 10
+    },
+    {
+      "slug": "quick-identification",
+      "group": "skill",
+      "level": 10
+    },
+    {
+      "slug": "toughness",
+      "group": "general",
+      "level": 11
+    },
+    {
+      "slug": "expert-witchwarper-spellcasting",
+      "group": "class",
+      "level": 12
+    },
+    {
+      "slug": "bizarre-magic",
+      "group": "skill",
+      "level": 12
+    }
+  ],
+  "spellcasting": {
+    "technomancer": {
+      "name": "Arcane Prepared Spells",
+      "tradition": "arcane",
+      "type": "prepared",
+      "attribute": "int",
+      "proficiency": 2,
+      "slots": {
+        "0": 5,
+        "1": 3,
+        "2": 3,
+        "3": 3,
+        "4": 3,
+        "5": 3,
+        "6": 2
+      },
+      "prepared": {
+        "0": ["detect-magic", "electric-arc", "figment", "frostbite", "ignition"],
+        "1": ["delete", "charm", "alarm"],
+        "2": ["blur", "darkvision", "dispel-magic"],
+        "3": ["fireball", "blindness", "clairaudience"],
+        "4": ["creation", "confusion", "fire-shield"],
+        "5": ["banishment", "sending", "hallucination"],
+        "6": ["chain-lightning", "disintegrate"]
+      }
+    },
+    "magic-hacks": {
+      "name": "Magic Hacks",
+      "tradition": "arcane",
+      "type": "focus",
+      "attribute": "int",
+      "proficiency": 2
+    },
+    "witchwarper-archetype": {
+      "name": "Witchwarper Archetype Spells",
+      "tradition": "occult",
+      "type": "spontaneous",
+      "attribute": "int",
+      "proficiency": 2,
+      "slots": {
+        "1": 1,
+        "2": 1,
+        "3": 1,
+        "4": 1
+      }
+    }
+  },
+  "spells": [
+    {
+      "slug": "detect-magic",
+      "rank": 0,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "electric-arc",
+      "rank": 0,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "figment",
+      "rank": 0,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "frostbite",
+      "rank": 0,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "ignition",
+      "rank": 0,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "delete",
+      "rank": 1,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "charm",
+      "rank": 1,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "alarm",
+      "rank": 1,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "blur",
+      "rank": 2,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "darkvision",
+      "rank": 2,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "dispel-magic",
+      "rank": 2,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "fireball",
+      "rank": 3,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "blindness",
+      "rank": 3,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "clairaudience",
+      "rank": 3,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "creation",
+      "rank": 4,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "confusion",
+      "rank": 4,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "fire-shield",
+      "rank": 4,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "banishment",
+      "rank": 5,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "sending",
+      "rank": 5,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "hallucination",
+      "rank": 5,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "chain-lightning",
+      "rank": 6,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "disintegrate",
+      "rank": 6,
+      "entry": "technomancer"
+    },
+    {
+      "slug": "amplify-vulnerability",
+      "rank": 1,
+      "entry": "magic-hacks"
+    },
+    {
+      "slug": "torrent-spell",
+      "rank": 3,
+      "entry": "magic-hacks"
+    },
+    {
+      "slug": "supercharge-prism",
+      "rank": 5,
+      "entry": "magic-hacks"
+    },
+    {
+      "slug": "injury-echo",
+      "rank": 0,
+      "entry": "witchwarper-archetype"
+    },
+    {
+      "slug": "daze",
+      "rank": 0,
+      "entry": "witchwarper-archetype"
+    },
+    {
+      "slug": "command",
+      "rank": 1,
+      "entry": "witchwarper-archetype"
+    },
+    {
+      "slug": "temporal-bullets",
+      "rank": 2,
+      "entry": "witchwarper-archetype"
+    },
+    {
+      "slug": "times-edge",
+      "rank": 3,
+      "entry": "witchwarper-archetype"
+    },
+    {
+      "slug": "weight-of-ages",
+      "rank": 4,
+      "entry": "witchwarper-archetype"
+    }
+  ],
+  "items": [
+    {
+      "slug": "abadarcorp-travel-suit",
+      "quantity": 1,
+      "equipped": true,
+      "held": null,
+      "grade": "advanced",
+      "upgrades": ["force-field-advanced"]
+    },
+    {
+      "slug": "laser-pistol",
+      "quantity": 1,
+      "equipped": true,
+      "held": "primary",
+      "grade": "advanced"
+    },
+    {
+      "slug": "battery-commercial",
+      "quantity": 3,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "comm-unit",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    }
+  ],
+  "customItems": []
+}

@@ -1,5 +1,9 @@
 ## Unreleased
 
+### New Features
+
+- **`sf2e-build-character`** — builds a Starfinder 2e player character from a JSON build plan (inline or a `.json` file) with the sf2e compendiums' own items and rules: ancestry, heritage, background, class, boosts, skills, feats, spells and equipment, with the answers to the sheet's questions taken from the plan instead of dialogs. The whole plan is checked before anything changes (`dry_run` runs the same checks), and an incomplete plan is refused with the list of problems. It fills an empty character, creates a new one, or rebuilds one with `replace`; a failed build deletes the new actor or restores the old one, and a GM-only backup copy is kept in the "sf2e builder backups" folder until the build is done.
+
 ### Internal
 
 - **`formatItemDetails` adapter hook** (#133) — a system adapter can add system-specific fields to each item in `get-character`, such as skill ratings or weapon damage, so callers don't need a `get-character-entity` call per item. No built-in adapter uses it yet. An item's own id, name and type can't be overwritten, and an adapter error only drops that item's extra fields.
