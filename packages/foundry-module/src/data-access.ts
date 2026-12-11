@@ -16,7 +16,69 @@ const HTML_ESCAPES: Record<string, string> = {
 function escapeHTML(text: string): string {
   return text.replace(/[&<>"']/g, c => HTML_ESCAPES[c]);
 }
+
+/** manage-scene grid_type values mapped to CONST.GRID_TYPES keys. */
+const SCENE_GRID_TYPE_KEYS: Record<string, string> = {
+  square: 'SQUARE',
+  gridless: 'GRIDLESS',
+  'hex-odd-rows': 'HEXODDR',
+  'hex-even-rows': 'HEXEVENR',
+  'hex-odd-columns': 'HEXODDQ',
+  'hex-even-columns': 'HEXEVENQ',
+};
 // Local type definitions to avoid shared package import issues
+/** Scene element inputs for addSceneElements (validated by the MCP server). */
+interface SceneWallInput {
+  points: number[][];
+  closed?: boolean;
+  type?: string;
+  door_state?: string;
+}
+
+interface SceneLightInput {
+  x: number;
+  y: number;
+  bright?: number;
+  dim: number;
+  color?: string;
+  alpha?: number;
+  animation?: string;
+  animation_speed?: number;
+  animation_intensity?: number;
+  hidden?: boolean;
+}
+
+interface SceneTileInput {
+  image: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  rotation?: number;
+  alpha?: number;
+  hidden?: boolean;
+  locked?: boolean;
+}
+
+interface SceneDrawingInput {
+  shape?: 'rectangle' | 'ellipse' | 'polygon' | 'text';
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  points?: number[][];
+  fill_color?: string;
+  fill_alpha?: number;
+  stroke_color?: string;
+  stroke_width?: number;
+  stroke_alpha?: number;
+  text?: string;
+  font_size?: number;
+  text_color?: string;
+  hidden?: boolean;
+  locked?: boolean;
+}
+
 interface CharacterInfo {
   id: string;
   actorId?: string;
@@ -5827,6 +5889,92 @@ export class FoundryDataAccess {
   }
 
   /**
+   * Place existing world actors as tokens at exact positions on any scene, each with its own
+   * name, image and visibility. x/y is the token's top-left corner in grid spaces (or map
+   * pixels) from the map's top-left corner. Only the placed token is changed, not the actor.
+   */
+  async placeTokens(options: {
+    scene_identifier?: string;
+    units?: 'grid' | 'pixels';
+    tokens: Array<{
+      actorId: string;
+      x: number;
+      y: number;
+      name?: string;
+      image?: string;
+      hidden?: boolean;
+    }>;
+  }): Promise<any> {
+    this.validateFoundryState();
+    this.requireSceneWritePermission('modifyScene', 'placeTokens', options);
+
+    try {
+      const scene = options.scene_identifier
+        ? this.findSceneByIdentifier(options.scene_identifier)
+        : (game.scenes as any).current;
+      if (!scene) throw new Error('No active scene: pass scene');
+      const units = options.units ?? 'grid';
+
+      const checkedImages = new Set<string>();
+      const docs: any[] = [];
+      for (const [i, t] of options.tokens.entries()) {
+        const actor = (game.actors as any).get(t.actorId);
+        if (!actor) throw new Error(`Token ${i + 1}: actor ${t.actorId} not found`);
+        const [x, y] = this.toCanvasPoint(scene, units, [t.x, t.y]);
+        const doc = actor.prototypeToken.toObject();
+        if (doc.texture?.src?.startsWith?.('http')) doc.texture.src = null;
+        doc.actorId = actor.id;
+        doc.x = x;
+        doc.y = y;
+        if (t.name) doc.name = t.name;
+        if (t.hidden !== undefined) doc.hidden = t.hidden;
+        if (t.image) {
+          if (!checkedImages.has(t.image)) {
+            await this.loadImageSize(t.image, `token ${i + 1} image`);
+            checkedImages.add(t.image);
+          }
+          doc.texture = { ...(doc.texture ?? {}), src: t.image };
+        }
+        docs.push(doc);
+      }
+
+      const created = ((await scene.createEmbeddedDocuments('Token', docs)) as any[]) || [];
+      if (created.length < docs.length) {
+        // Foundry drops invalid documents with only a console warning: undo the partial result.
+        const ids = created.map((tok: any) => tok.id).filter(Boolean);
+        if (ids.length) await scene.deleteEmbeddedDocuments('Token', ids);
+        throw new Error(
+          `Foundry rejected ${docs.length - created.length} of ${docs.length} tokens (see the ` +
+            'browser console); no tokens were placed'
+        );
+      }
+
+      this.auditLog(
+        'placeTokens',
+        { scene_identifier: options.scene_identifier, count: docs.length },
+        'success'
+      );
+      return {
+        success: true,
+        sceneId: scene.id,
+        sceneName: scene.name,
+        sceneActive: !!scene.active,
+        tokensCreated: created.length,
+        tokens: created.map((tok: any) => ({
+          id: tok.id,
+          name: tok.name,
+          actorId: tok.actorId,
+          hidden: !!tok.hidden,
+        })),
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.auditLog('placeTokens', options, 'failure', message);
+      throw new Error(`Failed to place tokens: ${message}`);
+    }
+  }
+
+  /**
    * Find best matching compendium entry for creature type
    */
   private async findBestCompendiumMatch(
@@ -8098,6 +8246,617 @@ export class FoundryDataAccess {
       throw new Error(
         `Failed to update scene music: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
+    }
+  }
+
+  // ===== SCENE SETUP (create/update scene, walls, lights) =====
+
+  /**
+   * Check a scene write permission, logging the refusal before throwing.
+   */
+  private requireSceneWritePermission(
+    operation: 'modifyScene' | 'deleteData',
+    auditName: string,
+    data: any
+  ): void {
+    const check = permissionManager.checkWritePermission(operation);
+    if (!check.allowed) {
+      this.auditLog(auditName, data, 'failure', check.reason);
+      throw new Error(`${ERROR_MESSAGES.ACCESS_DENIED}: ${check.reason}`);
+    }
+  }
+
+  /**
+   * Load an image the way the browser will and return its natural size.
+   * Also confirms the path exists before a scene is pointed at it.
+   */
+  private loadImageSize(
+    src: string,
+    label = 'background image'
+  ): Promise<{ width: number; height: number }> {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      img.onerror = () =>
+        reject(
+          new Error(
+            `Could not load ${label} "${src}". Use a path relative to the Foundry Data folder, e.g. "maps/forest.jpg".`
+          )
+        );
+      img.src = src;
+    });
+  }
+
+  /**
+   * Translate the tool's flat settings into Scene document data.
+   * Background fields are returned separately because Foundry v14 stores them
+   * on the scene's first Level, while v13 stores them on the Scene.
+   */
+  private buildSceneSettings(options: any): {
+    data: Record<string, any>;
+    background: { src?: string | null; offsetX?: number; offsetY?: number; color?: string };
+  } {
+    const data: Record<string, any> = {};
+    const background: {
+      src?: string | null;
+      offsetX?: number;
+      offsetY?: number;
+      color?: string;
+    } = {};
+
+    if (options.width !== undefined) data.width = options.width;
+    if (options.height !== undefined) data.height = options.height;
+    if (options.padding !== undefined) data.padding = options.padding;
+    if (options.navigation !== undefined) data.navigation = options.navigation;
+    if (options.token_vision !== undefined) data.tokenVision = options.token_vision;
+
+    const grid: Record<string, any> = {};
+    if (options.grid_type !== undefined) {
+      const key = SCENE_GRID_TYPE_KEYS[options.grid_type];
+      const value = key ? (CONST as any).GRID_TYPES?.[key] : undefined;
+      if (value === undefined) throw new Error(`Unknown grid_type: "${options.grid_type}"`);
+      grid.type = value;
+    }
+    if (options.grid_size !== undefined) grid.size = options.grid_size;
+    if (options.grid_distance !== undefined) grid.distance = options.grid_distance;
+    if (options.grid_units !== undefined) grid.units = options.grid_units;
+    if (options.grid_color !== undefined) grid.color = options.grid_color;
+    if (options.grid_alpha !== undefined) grid.alpha = options.grid_alpha;
+    if (Object.keys(grid).length) data.grid = grid;
+
+    const environment: Record<string, any> = {};
+    if (options.darkness !== undefined) environment.darknessLevel = options.darkness;
+    if (options.global_light !== undefined) {
+      environment.globalLight = { enabled: options.global_light };
+    }
+    if (Object.keys(environment).length) data.environment = environment;
+
+    if (options.background_image !== undefined) background.src = options.background_image;
+    if (options.background_offset_x !== undefined) background.offsetX = options.background_offset_x;
+    if (options.background_offset_y !== undefined) background.offsetY = options.background_offset_y;
+    if (options.background_color !== undefined) background.color = options.background_color;
+
+    return { data, background };
+  }
+
+  /** True on Foundry v14+, where scenes have Levels that hold the background. */
+  private sceneUsesLevels(): boolean {
+    return !!(globalThis as any).Scene?.schema?.has?.('levels');
+  }
+
+  /** Background image path of a scene on v14 (first Level) or v13 (Scene). */
+  private getSceneBackgroundSrc(scene: any): string | null {
+    if (scene.levels?.size && scene.firstLevel) {
+      return scene.firstLevel.background?.src ?? null;
+    }
+    return scene._source?.background?.src ?? null;
+  }
+
+  /** Summarise a scene's layout so the caller can plan wall and light coordinates. */
+  private describeSceneLayout(scene: any): Record<string, any> {
+    const grid = scene._source?.grid ?? scene.grid ?? {};
+    const size = grid.size || 0;
+    const width = scene._source?.width ?? scene.width;
+    const height = scene._source?.height ?? scene.height;
+    return {
+      sceneId: scene.id,
+      sceneName: scene.name,
+      active: !!scene.active,
+      width,
+      height,
+      padding: scene._source?.padding ?? scene.padding,
+      background: this.getSceneBackgroundSrc(scene),
+      grid: {
+        type: grid.type,
+        size,
+        distance: grid.distance,
+        units: grid.units,
+      },
+      gridSpaces: size ? { columns: width / size, rows: height / size } : null,
+      tokenVision: scene._source?.tokenVision ?? scene.tokenVision,
+      darkness: scene._source?.environment?.darknessLevel ?? scene.environment?.darknessLevel,
+    };
+  }
+
+  private async findOrCreateSceneFolder(identifier: string): Promise<any> {
+    const folders = ((game as any).folders?.contents || []).filter((f: any) => f.type === 'Scene');
+    const existing =
+      folders.find((f: any) => f.id === identifier) ||
+      folders.find((f: any) => (f.name || '').toLowerCase() === identifier.toLowerCase());
+    if (existing) return existing;
+    const created = await (globalThis as any).Folder.create({ name: identifier, type: 'Scene' });
+    if (!created) throw new Error(`Could not create scene folder "${identifier}"`);
+    return created;
+  }
+
+  /**
+   * Create a scene from a map image: background, dimensions (defaulting to the
+   * image size), grid, vision and lighting. Created inactive unless asked.
+   */
+  async createScene(options: any): Promise<any> {
+    this.validateFoundryState();
+    this.requireSceneWritePermission('modifyScene', 'createScene', options);
+
+    try {
+      const { data, background } = this.buildSceneSettings(options);
+      data.name = options.name;
+      // Foundry activates a new scene when none is active; only do that on request.
+      data.active = false;
+
+      if (background.src) {
+        const needsSize = data.width === undefined || data.height === undefined;
+        const size = await this.loadImageSize(background.src);
+        if (needsSize) {
+          data.width ??= size.width;
+          data.height ??= size.height;
+        }
+      }
+
+      // v14 keeps the background on the scene's first Level. Its Scene#_preCreate only
+      // converts the legacy background keys when they survive data cleaning, which
+      // they don't for Scene.create(), so on v14 the Level is updated after creation.
+      const usesLevels = this.sceneUsesLevels();
+      const levelBackground: Record<string, any> = {};
+      if (usesLevels) {
+        if (background.src) levelBackground.src = background.src;
+        if (background.color !== undefined) levelBackground.color = background.color;
+        if (background.offsetX !== undefined) data.shiftX = background.offsetX;
+        if (background.offsetY !== undefined) data.shiftY = background.offsetY;
+      } else {
+        const legacyBackground: Record<string, any> = {};
+        if (background.src) legacyBackground.src = background.src;
+        if (background.offsetX !== undefined) legacyBackground.offsetX = background.offsetX;
+        if (background.offsetY !== undefined) legacyBackground.offsetY = background.offsetY;
+        if (Object.keys(legacyBackground).length) data.background = legacyBackground;
+        if (background.color !== undefined) data.backgroundColor = background.color;
+      }
+
+      if (options.folder) {
+        data.folder = (await this.findOrCreateSceneFolder(options.folder)).id;
+      }
+
+      const scene = await (globalThis as any).Scene.create(data);
+      if (!scene) throw new Error('Foundry did not create the scene');
+
+      if (Object.keys(levelBackground).length) {
+        const level = scene.firstLevel;
+        if (!level) throw new Error('Scene was created without a Level to hold the background');
+        await level.update({ background: levelBackground });
+      }
+
+      if (options.activate) await scene.activate();
+
+      this.auditLog('createScene', options, 'success');
+      return { success: true, ...this.describeSceneLayout(scene) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.auditLog('createScene', options, 'failure', message);
+      throw new Error(`Failed to create scene: ${message}`);
+    }
+  }
+
+  /**
+   * Update an existing scene's settings. Only the fields passed change.
+   */
+  async updateScene(options: any): Promise<any> {
+    this.validateFoundryState();
+    this.requireSceneWritePermission('modifyScene', 'updateScene', options);
+
+    try {
+      const scene = this.findSceneByIdentifier(options.scene_identifier);
+      const { data, background } = this.buildSceneSettings(options);
+      if (options.name !== undefined) data.name = options.name;
+
+      if (background.src) await this.loadImageSize(background.src);
+
+      const level = scene.levels?.size ? scene.firstLevel : null;
+      const levelUpdate: Record<string, any> = {};
+      if (level) {
+        // v14: image and colour live on the Level, the offset on the Scene.
+        if ('src' in background) levelUpdate.background = { src: background.src ?? null };
+        if (background.color !== undefined) {
+          levelUpdate.background = { ...(levelUpdate.background || {}), color: background.color };
+        }
+        if (background.offsetX !== undefined) data.shiftX = background.offsetX;
+        if (background.offsetY !== undefined) data.shiftY = background.offsetY;
+      } else {
+        const legacy: Record<string, any> = {};
+        if ('src' in background) legacy.src = background.src ?? null;
+        if (background.offsetX !== undefined) legacy.offsetX = background.offsetX;
+        if (background.offsetY !== undefined) legacy.offsetY = background.offsetY;
+        if (Object.keys(legacy).length) data.background = legacy;
+        if (background.color !== undefined) data.backgroundColor = background.color;
+      }
+
+      if (Object.keys(data).length === 0 && Object.keys(levelUpdate).length === 0) {
+        throw new Error('Nothing to update: pass at least one scene setting');
+      }
+
+      if (Object.keys(data).length) await scene.update(data);
+      if (level && Object.keys(levelUpdate).length) await level.update(levelUpdate);
+
+      this.auditLog('updateScene', options, 'success');
+      return { success: true, ...this.describeSceneLayout(scene) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.auditLog('updateScene', options, 'failure', message);
+      throw new Error(`Failed to update scene: ${message}`);
+    }
+  }
+
+  /**
+   * Convert a tool coordinate (grid spaces or image pixels, from the map's top-left
+   * corner) into a canvas coordinate, which includes the scene padding.
+   */
+  private toCanvasPoint(scene: any, units: 'grid' | 'pixels', point: number[]): [number, number] {
+    const d = scene.dimensions;
+    if (!d) throw new Error('Scene dimensions are not available');
+    const [x, y] = point as [number, number];
+    const scale = units === 'pixels' ? 1 : d.size;
+    const px = Math.round(d.sceneX + x * scale);
+    const py = Math.round(d.sceneY + y * scale);
+    if (
+      px < d.sceneX ||
+      py < d.sceneY ||
+      px > d.sceneX + d.sceneWidth ||
+      py > d.sceneY + d.sceneHeight
+    ) {
+      const mapSize =
+        units === 'pixels'
+          ? `${d.sceneWidth} x ${d.sceneHeight} pixels`
+          : `${d.sceneWidth / d.size} x ${d.sceneHeight / d.size} grid spaces`;
+      throw new Error(`Point [${x}, ${y}] (${units}) is outside the map, which is ${mapSize}`);
+    }
+    return [px, py];
+  }
+
+  /** Wall restriction fields for a wall type, using the running Foundry's constants. */
+  private wallTypeData(type: string, doorState?: string): Record<string, any> {
+    const c = CONST as any;
+    const sense = c.EDGE_SENSE_TYPES ?? c.WALL_SENSE_TYPES;
+    const move = c.WALL_MOVEMENT_TYPES;
+    const doors = c.WALL_DOOR_TYPES;
+    const states = c.WALL_DOOR_STATES;
+    const all = (s: number) => ({ sight: s, light: s, sound: s });
+
+    switch (type) {
+      case 'normal':
+        return { move: move.NORMAL, ...all(sense.NORMAL), door: doors.NONE };
+      case 'terrain':
+        return { move: move.NORMAL, ...all(sense.LIMITED), door: doors.NONE };
+      case 'invisible':
+        return { move: move.NORMAL, ...all(sense.NONE), door: doors.NONE };
+      case 'ethereal':
+        return { move: move.NONE, ...all(sense.NORMAL), door: doors.NONE };
+      case 'door':
+      case 'secret-door': {
+        const state = (doorState || 'closed').toUpperCase();
+        if (states[state] === undefined) throw new Error(`Unknown door_state: "${doorState}"`);
+        return {
+          move: move.NORMAL,
+          ...all(sense.NORMAL),
+          door: type === 'door' ? doors.DOOR : doors.SECRET,
+          ds: states[state],
+        };
+      }
+      default:
+        throw new Error(`Unknown wall type: "${type}"`);
+    }
+  }
+
+  /** Wall documents from polylines; zero-length segments are skipped. */
+  private buildWallDocs(
+    scene: any,
+    units: 'grid' | 'pixels',
+    walls: SceneWallInput[]
+  ): { docs: any[]; skipped: number } {
+    const docs: any[] = [];
+    let skipped = 0;
+    for (const wall of walls) {
+      const fields = this.wallTypeData(wall.type ?? 'normal', wall.door_state);
+      const pts = wall.points.map(p => this.toCanvasPoint(scene, units, p));
+      if (wall.closed && pts.length > 2) pts.push(pts[0]);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[i + 1];
+        if (x1 === x2 && y1 === y2) {
+          skipped++;
+          continue;
+        }
+        docs.push({ c: [x1, y1, x2, y2], ...fields });
+      }
+    }
+    return { docs, skipped };
+  }
+
+  /** Ambient light documents. bright/dim are in the scene's distance units. */
+  private buildLightDocs(scene: any, units: 'grid' | 'pixels', lights: SceneLightInput[]): any[] {
+    return lights.map(light => {
+      const [x, y] = this.toCanvasPoint(scene, units, [light.x, light.y]);
+      const config: Record<string, any> = { bright: light.bright ?? 0, dim: light.dim };
+      if (light.color !== undefined) config.color = light.color;
+      if (light.alpha !== undefined) config.alpha = light.alpha;
+      if (light.animation) {
+        config.animation = { type: light.animation };
+        if (light.animation_speed !== undefined) config.animation.speed = light.animation_speed;
+        if (light.animation_intensity !== undefined) {
+          config.animation.intensity = light.animation_intensity;
+        }
+      }
+      const doc: Record<string, any> = { x, y, config };
+      if (light.hidden !== undefined) doc.hidden = light.hidden;
+      return doc;
+    });
+  }
+
+  /**
+   * Drawing documents (shapes, filled areas, labels). Positions and sizes are converted from
+   * grid spaces or map pixels to canvas pixels.
+   */
+  private buildDrawingDocs(
+    scene: any,
+    units: 'grid' | 'pixels',
+    drawings: SceneDrawingInput[]
+  ): any[] {
+    const scale = units === 'grid' ? (scene.grid?.size ?? scene.dimensions?.size ?? 100) : 1;
+    const fillTypes = (globalThis as any).CONST?.DRAWING_FILL_TYPES ?? { NONE: 0, SOLID: 1 };
+
+    return drawings.map(d => {
+      const shapeName = d.shape ?? 'rectangle';
+      const isText = shapeName === 'text';
+      let x: number;
+      let y: number;
+      let shape: Record<string, any>;
+      if (shapeName === 'polygon') {
+        const pts = (d.points ?? []).map(p => this.toCanvasPoint(scene, units, p));
+        x = Math.min(...pts.map(p => p[0]));
+        y = Math.min(...pts.map(p => p[1]));
+        const flat = pts.flatMap(([px, py]) => [px - x, py - y]);
+        flat.push(flat[0], flat[1]);
+        shape = {
+          type: 'p',
+          points: flat,
+          width: Math.max(...pts.map(p => p[0])) - x,
+          height: Math.max(...pts.map(p => p[1])) - y,
+        };
+      } else {
+        [x, y] = this.toCanvasPoint(scene, units, [d.x ?? 0, d.y ?? 0]);
+        shape = {
+          type: shapeName === 'ellipse' ? 'e' : 'r',
+          width: Math.round((d.width ?? 0) * scale),
+          height: Math.round((d.height ?? 0) * scale),
+        };
+      }
+      const doc: Record<string, any> = {
+        x,
+        y,
+        shape,
+        fillType: d.fill_color && !isText ? fillTypes.SOLID : fillTypes.NONE,
+        strokeWidth: isText ? 0 : (d.stroke_width ?? 4),
+      };
+      if (d.fill_color) doc.fillColor = d.fill_color;
+      doc.fillAlpha = d.fill_alpha ?? 0.5;
+      if (d.stroke_color) doc.strokeColor = d.stroke_color;
+      if (d.stroke_alpha !== undefined) doc.strokeAlpha = d.stroke_alpha;
+      if (d.text) doc.text = d.text;
+      if (d.font_size !== undefined) doc.fontSize = d.font_size;
+      if (d.text_color) doc.textColor = d.text_color;
+      if (d.hidden !== undefined) doc.hidden = d.hidden;
+      if (d.locked !== undefined) doc.locked = d.locked;
+      return doc;
+    });
+  }
+
+  /**
+   * Tile documents (images placed on the map). x/y is the tile's top-left corner; width and
+   * height default to the image's own size. Foundry v14 anchors a Tile at its centre, v13 at
+   * its top-left corner, so the position is converted for the running version.
+   */
+  private async buildTileDocs(
+    scene: any,
+    units: 'grid' | 'pixels',
+    tiles: SceneTileInput[]
+  ): Promise<any[]> {
+    const scale = units === 'grid' ? (scene.dimensions?.size ?? scene.grid?.size ?? 100) : 1;
+    const centreAnchored = Number((game as any).release?.generation ?? 0) >= 14;
+    const docs: any[] = [];
+    for (const [i, t] of tiles.entries()) {
+      let width = t.width !== undefined ? Math.round(t.width * scale) : undefined;
+      let height = t.height !== undefined ? Math.round(t.height * scale) : undefined;
+      if (width === undefined || height === undefined) {
+        const size = await this.loadImageSize(t.image, `tile ${i + 1} image`);
+        if (width === undefined && height === undefined) {
+          width = size.width;
+          height = size.height;
+        } else if (width === undefined) {
+          width = Math.round((size.width * (height as number)) / size.height);
+        } else {
+          height = Math.round((size.height * width) / size.width);
+        }
+      } else {
+        // Fail on a wrong path here rather than leave a tile with a broken image.
+        await this.loadImageSize(t.image, `tile ${i + 1} image`);
+      }
+      const [left, top] = this.toCanvasPoint(scene, units, [t.x, t.y]);
+      const doc: Record<string, any> = {
+        texture: { src: t.image },
+        x: centreAnchored ? left + Math.round((width as number) / 2) : left,
+        y: centreAnchored ? top + Math.round((height as number) / 2) : top,
+        width,
+        height,
+      };
+      if (t.rotation !== undefined) doc.rotation = t.rotation;
+      if (t.alpha !== undefined) doc.alpha = t.alpha;
+      if (t.hidden !== undefined) doc.hidden = t.hidden;
+      if (t.locked !== undefined) doc.locked = t.locked;
+      docs.push(doc);
+    }
+    return docs;
+  }
+
+  /**
+   * Add walls, lights, drawings and tiles to a scene in one call.
+   *
+   * With clear_existing, the existing elements of each kind passed are replaced. The new
+   * elements are created first and the old ones deleted only after every kind was created,
+   * so a rejected document leaves the scene as it was: whatever this call created is
+   * deleted again and the old elements are kept.
+   */
+  async addSceneElements(options: {
+    scene_identifier: string;
+    units?: 'grid' | 'pixels';
+    clear_existing?: boolean;
+    walls?: SceneWallInput[];
+    lights?: SceneLightInput[];
+    drawings?: SceneDrawingInput[];
+    tiles?: SceneTileInput[];
+  }): Promise<any> {
+    this.validateFoundryState();
+    this.requireSceneWritePermission('modifyScene', 'addSceneElements', options);
+    if (options.clear_existing) {
+      this.requireSceneWritePermission('deleteData', 'addSceneElements', options);
+    }
+
+    const created: Array<{ type: string; ids: string[] }> = [];
+    let scene: any;
+    try {
+      scene = this.findSceneByIdentifier(options.scene_identifier);
+      const units = options.units ?? 'grid';
+
+      const walls = options.walls?.length
+        ? this.buildWallDocs(scene, units, options.walls)
+        : undefined;
+      const kinds: Array<{
+        key: 'walls' | 'lights' | 'drawings' | 'tiles';
+        type: string;
+        collection: string;
+        docs: any[];
+      }> = [];
+      if (walls) kinds.push({ key: 'walls', type: 'Wall', collection: 'walls', docs: walls.docs });
+      if (options.lights?.length) {
+        kinds.push({
+          key: 'lights',
+          type: 'AmbientLight',
+          collection: 'lights',
+          docs: this.buildLightDocs(scene, units, options.lights),
+        });
+      }
+      if (options.drawings?.length) {
+        kinds.push({
+          key: 'drawings',
+          type: 'Drawing',
+          collection: 'drawings',
+          docs: this.buildDrawingDocs(scene, units, options.drawings),
+        });
+      }
+      if (options.tiles?.length) {
+        kinds.push({
+          key: 'tiles',
+          type: 'Tile',
+          collection: 'tiles',
+          docs: await this.buildTileDocs(scene, units, options.tiles),
+        });
+      }
+      if (!kinds.length) throw new Error('Pass at least one of walls, lights, drawings or tiles');
+
+      // Remember what is there now, before anything is created.
+      const oldIds: Record<string, string[]> = {};
+      if (options.clear_existing) {
+        for (const kind of kinds) {
+          oldIds[kind.key] = (scene[kind.collection]?.contents || []).map((doc: any) => doc.id);
+        }
+      }
+
+      const result: Record<string, any> = {
+        success: true,
+        sceneId: scene.id,
+        sceneName: scene.name,
+      };
+
+      for (const kind of kinds) {
+        const docs = kind.docs.length
+          ? ((await scene.createEmbeddedDocuments(kind.type, kind.docs)) as any[]) || []
+          : [];
+        created.push({ type: kind.type, ids: docs.map((doc: any) => doc.id).filter(Boolean) });
+        // Foundry drops documents that fail validation without throwing (it logs them and
+        // returns fewer documents), so a short result is a failure too.
+        if (docs.length < kind.docs.length) {
+          throw new Error(
+            `Foundry rejected ${kind.docs.length - docs.length} of ${kind.docs.length} ${kind.key} ` +
+              '(see the browser console for the validation error)'
+          );
+        }
+        result[kind.key] = { created: docs.length, deleted: 0 };
+        if (kind.key === 'drawings' || kind.key === 'tiles') {
+          result[kind.key].ids = docs.map((doc: any) => doc.id);
+        }
+      }
+      if (walls) result.walls.skippedZeroLength = walls.skipped;
+
+      // Every kind was created: now the old elements can go.
+      for (const kind of kinds) {
+        const ids = oldIds[kind.key] ?? [];
+        if (ids.length) {
+          await scene.deleteEmbeddedDocuments(kind.type, ids);
+          result[kind.key].deleted = ids.length;
+        }
+        result[kind.key].total = scene[kind.collection]?.size ?? undefined;
+      }
+
+      this.auditLog(
+        'addSceneElements',
+        {
+          scene_identifier: options.scene_identifier,
+          clear_existing: !!options.clear_existing,
+          walls: walls?.docs.length ?? 0,
+          lights: options.lights?.length ?? 0,
+          drawings: options.drawings?.length ?? 0,
+          tiles: options.tiles?.length ?? 0,
+        },
+        'success'
+      );
+      return result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      let rollback = '';
+      if (created.length && scene) {
+        const failed: string[] = [];
+        for (const { type, ids } of created) {
+          if (!ids.length) continue;
+          try {
+            await scene.deleteEmbeddedDocuments(type, ids);
+          } catch {
+            failed.push(type);
+          }
+        }
+        rollback = failed.length
+          ? ` Could not remove the ${failed.join(', ')} documents this call created; check the scene.`
+          : ' Nothing was changed: the elements this call created were removed again.';
+      } else {
+        rollback = ' Nothing was changed.';
+      }
+      this.auditLog('addSceneElements', options, 'failure', message);
+      throw new Error(`Failed to add scene elements: ${message}.${rollback}`);
     }
   }
 

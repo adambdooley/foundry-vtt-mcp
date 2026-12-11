@@ -115,10 +115,11 @@ Once connected, ask Claude Desktop:
 
 ## Features
 
-- **50 MCP Tools** that allow Claude to interact with Foundry
+- **52 MCP Tools** that allow Claude to interact with Foundry
 - **D&D 5e NPC Creation Suite**: Build complete NPCs from prompts — stat block, attacks, saves, auras, and spellcasting
 - **Mongoose Traveller 2e (mgt2e) Support**: Full actor lifecycle — create/update/delete travellers, NPCs, creatures, and spacecraft with skill shorthand normalisation; creature compendium index with characteristic DMs; weapon-trait enum reference
 - **WFRP4e Support**: Character reading plus editing — update characteristics, wounds, skills and careers, and add or remove items on existing actors
+- **Scene Setup**: build a battle scene from a map image — background, size and grid, token vision, darkness and lighting — then add walls, doors, light sources, drawings and tiles by grid coordinates, without opening the scene config
 - **Generic Actor CRUD**: `manage-actors` creates, updates, and deletes actors of any type on any system; also updates and deletes embedded items
 - **Character Management**: Access stats, abilities, inventory, and detailed entity information
 - **Token Manipulation**: Move, update, delete tokens and manage status conditions
@@ -185,6 +186,8 @@ Once connected, ask Claude Desktop:
 - **48** manage-actors (create / update / delete / place actors; update / delete embedded items — any system)
 - **49** wfrp4e-update-actor (WFRP4e Only)
 - **50** wfrp4e-add-items (WFRP4e Only)
+- **51** manage-scene (create / update a scene: background, size, grid, vision, lighting)
+- **52** add-scene-elements (walls, doors and secret doors, light sources, drawings and labels, tiles)
 
 ## Settings
 

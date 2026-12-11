@@ -46,6 +46,10 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.list-scenes`] = this.handleListScenes.bind(this);
     CONFIG.queries[`${modulePrefix}.switch-scene`] = this.handleSwitchScene.bind(this);
     CONFIG.queries[`${modulePrefix}.update-scene-music`] = this.handleUpdateSceneMusic.bind(this);
+
+    // Scene setup queries
+    CONFIG.queries[`${modulePrefix}.manage-scene`] = this.handleManageScene.bind(this);
+    CONFIG.queries[`${modulePrefix}.add-scene-elements`] = this.handleAddSceneElements.bind(this);
     CONFIG.queries[`${modulePrefix}.manage-playlists`] = this.handleManagePlaylists.bind(this);
     CONFIG.queries[`${modulePrefix}.control-playlist`] = this.handleControlPlaylist.bind(this);
 
@@ -63,6 +67,7 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.getCompendiumDocumentFull`] =
       this.handleGetCompendiumDocumentFull.bind(this);
     CONFIG.queries[`${modulePrefix}.addActorsToScene`] = this.handleAddActorsToScene.bind(this);
+    CONFIG.queries[`${modulePrefix}.place-tokens`] = this.handlePlaceTokens.bind(this);
     CONFIG.queries[`${modulePrefix}.validateWritePermissions`] =
       this.handleValidateWritePermissions.bind(this);
     CONFIG.queries[`${modulePrefix}.createJournalEntry`] = this.handleCreateJournalEntry.bind(this);
@@ -574,6 +579,17 @@ export class QueryHandlers {
   /**
    * Handle add actors to scene request
    */
+  private async handlePlaceTokens(data: any): Promise<any> {
+    const gmCheck = this.validateGMAccess();
+    if (!gmCheck.allowed) {
+      return { error: 'Access denied', success: false };
+    }
+    if (!Array.isArray(data?.tokens) || data.tokens.length === 0) {
+      throw new Error('tokens array is required and must not be empty');
+    }
+    return await this.dataAccess.placeTokens(data);
+  }
+
   private async handleAddActorsToScene(data: {
     actorIds: string[];
     placement?: 'random' | 'grid' | 'center';
@@ -1216,6 +1232,34 @@ export class QueryHandlers {
         `Failed to update scene music: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
     }
+  }
+
+  private async handleManageScene(data: any): Promise<any> {
+    const gmCheck = this.validateGMAccess();
+    if (!gmCheck.allowed) {
+      return { error: 'Access denied', success: false };
+    }
+    if (data?.action === 'create') {
+      if (!data?.name) throw new Error('name is required to create a scene');
+      return await this.dataAccess.createScene(data);
+    }
+    if (data?.action === 'update') {
+      if (!data?.scene_identifier)
+        throw new Error('scene_identifier is required to update a scene');
+      return await this.dataAccess.updateScene(data);
+    }
+    throw new Error('action must be "create" or "update"');
+  }
+
+  private async handleAddSceneElements(data: any): Promise<any> {
+    const gmCheck = this.validateGMAccess();
+    if (!gmCheck.allowed) {
+      return { error: 'Access denied', success: false };
+    }
+    if (!data?.scene_identifier) {
+      throw new Error('scene_identifier is required');
+    }
+    return await this.dataAccess.addSceneElements(data);
   }
 
   private async handleManagePlaylists(data: any): Promise<any> {
