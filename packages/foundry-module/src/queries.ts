@@ -67,6 +67,7 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.getCompendiumDocumentFull`] =
       this.handleGetCompendiumDocumentFull.bind(this);
     CONFIG.queries[`${modulePrefix}.addActorsToScene`] = this.handleAddActorsToScene.bind(this);
+    CONFIG.queries[`${modulePrefix}.place-tokens`] = this.handlePlaceTokens.bind(this);
     CONFIG.queries[`${modulePrefix}.validateWritePermissions`] =
       this.handleValidateWritePermissions.bind(this);
     CONFIG.queries[`${modulePrefix}.createJournalEntry`] = this.handleCreateJournalEntry.bind(this);
@@ -578,6 +579,17 @@ export class QueryHandlers {
   /**
    * Handle add actors to scene request
    */
+  private async handlePlaceTokens(data: any): Promise<any> {
+    const gmCheck = this.validateGMAccess();
+    if (!gmCheck.allowed) {
+      return { error: 'Access denied', success: false };
+    }
+    if (!Array.isArray(data?.tokens) || data.tokens.length === 0) {
+      throw new Error('tokens array is required and must not be empty');
+    }
+    return await this.dataAccess.placeTokens(data);
+  }
+
   private async handleAddActorsToScene(data: {
     actorIds: string[];
     placement?: 'random' | 'grid' | 'center';

@@ -5889,6 +5889,92 @@ export class FoundryDataAccess {
   }
 
   /**
+   * Place existing world actors as tokens at exact positions on any scene, each with its own
+   * name, image and visibility. x/y is the token's top-left corner in grid spaces (or map
+   * pixels) from the map's top-left corner. Only the placed token is changed, not the actor.
+   */
+  async placeTokens(options: {
+    scene_identifier?: string;
+    units?: 'grid' | 'pixels';
+    tokens: Array<{
+      actorId: string;
+      x: number;
+      y: number;
+      name?: string;
+      image?: string;
+      hidden?: boolean;
+    }>;
+  }): Promise<any> {
+    this.validateFoundryState();
+    this.requireSceneWritePermission('modifyScene', 'placeTokens', options);
+
+    try {
+      const scene = options.scene_identifier
+        ? this.findSceneByIdentifier(options.scene_identifier)
+        : (game.scenes as any).current;
+      if (!scene) throw new Error('No active scene: pass scene');
+      const units = options.units ?? 'grid';
+
+      const checkedImages = new Set<string>();
+      const docs: any[] = [];
+      for (const [i, t] of options.tokens.entries()) {
+        const actor = (game.actors as any).get(t.actorId);
+        if (!actor) throw new Error(`Token ${i + 1}: actor ${t.actorId} not found`);
+        const [x, y] = this.toCanvasPoint(scene, units, [t.x, t.y]);
+        const doc = actor.prototypeToken.toObject();
+        if (doc.texture?.src?.startsWith?.('http')) doc.texture.src = null;
+        doc.actorId = actor.id;
+        doc.x = x;
+        doc.y = y;
+        if (t.name) doc.name = t.name;
+        if (t.hidden !== undefined) doc.hidden = t.hidden;
+        if (t.image) {
+          if (!checkedImages.has(t.image)) {
+            await this.loadImageSize(t.image, `token ${i + 1} image`);
+            checkedImages.add(t.image);
+          }
+          doc.texture = { ...(doc.texture ?? {}), src: t.image };
+        }
+        docs.push(doc);
+      }
+
+      const created = ((await scene.createEmbeddedDocuments('Token', docs)) as any[]) || [];
+      if (created.length < docs.length) {
+        // Foundry drops invalid documents with only a console warning: undo the partial result.
+        const ids = created.map((tok: any) => tok.id).filter(Boolean);
+        if (ids.length) await scene.deleteEmbeddedDocuments('Token', ids);
+        throw new Error(
+          `Foundry rejected ${docs.length - created.length} of ${docs.length} tokens (see the ` +
+            'browser console); no tokens were placed'
+        );
+      }
+
+      this.auditLog(
+        'placeTokens',
+        { scene_identifier: options.scene_identifier, count: docs.length },
+        'success'
+      );
+      return {
+        success: true,
+        sceneId: scene.id,
+        sceneName: scene.name,
+        sceneActive: !!scene.active,
+        tokensCreated: created.length,
+        tokens: created.map((tok: any) => ({
+          id: tok.id,
+          name: tok.name,
+          actorId: tok.actorId,
+          hidden: !!tok.hidden,
+        })),
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.auditLog('placeTokens', options, 'failure', message);
+      throw new Error(`Failed to place tokens: ${message}`);
+    }
+  }
+
+  /**
    * Find best matching compendium entry for creature type
    */
   private async findBestCompendiumMatch(

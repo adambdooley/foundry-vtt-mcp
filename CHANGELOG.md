@@ -16,6 +16,8 @@
   - Colours must be `#rrggbb` and light animation intensity 1–10; other values are refused before anything is sent to Foundry.
   - Both tools need Allow Write Operations.
 
+- **`manage-actors` place: tokens at exact positions on any scene** — the `place` action takes `tokens`: each an existing world actor with x, y in grid spaces (or map pixels) from the map's top-left corner, plus an optional token name, token image and hidden flag. `scene` picks the scene (it need not be active, so a fight can be set up before the players get there). Only the placed token changes, not the actor, so one actor can be placed several times as numbered tokens. Actors, images and positions are checked before anything is created; tokens Foundry silently rejects undo the whole call. `actorIds` with `placement` work as before.
+
 ### Internal
 
 - **`formatItemDetails` adapter hook** (#133) — a system adapter can add system-specific fields to each item in `get-character`, such as skill ratings or weapon damage, so callers don't need a `get-character-entity` call per item. No built-in adapter uses it yet. An item's own id, name and type can't be overwritten, and an adapter error only drops that item's extra fields.
