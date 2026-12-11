@@ -1,5 +1,21 @@
 ## Unreleased
 
+### New Features
+
+- **Scene setup tools** — build a battle scene from a map image without opening the scene config:
+  - `manage-scene` with `action: "create"`: background image, size (defaults to the image size), grid type/size/distance/units, grid line colour and opacity, background offset, padding, token vision, darkness and global light, folder. Created inactive unless `activate` is true. The image path is checked before the scene is created. `token_vision` must be chosen explicitly (on for battle maps, off for world maps and handouts), since Foundry's default can leave a battle map without vision.
+  - `manage-scene` with `action: "update"`: change any of those settings, or the name, on an existing scene; only the fields passed change.
+  - On Foundry v14 both write the background image and colour to the scene's first Level (where v14 keeps them), on v13 to the Scene.
+  - `add-scene-elements`: walls, lights, drawings and tiles in one call, any combination.
+    - Walls and doors as polylines (`closed` outlines a shape), with types normal, terrain, invisible, ethereal, door and secret-door, and door states. Up to 1000 segments per call.
+    - Ambient lights with bright/dim radius in grid distance units, colour, intensity and animation. Up to 200 per call.
+    - Drawings (rectangles, ellipses, polygons, text labels) with fill, outline and label text, for buildings, marked areas and notes. Like the Drawing tools, they do not block movement or sight. Up to 200 per call.
+    - Tiles: images placed on the map (a barricade, a cart, a bridge), by top-left corner, with width and height defaulting to the image's size (one side given scales proportionally), rotation, opacity, hidden and locked. The image path is checked first. Up to 100 per call; Foundry v14's centre anchoring is handled.
+    - Coordinates are grid spaces from the map's top-left corner, or image pixels; scene padding is added automatically and points outside the map are refused.
+    - `clear_existing` replaces the existing elements of each kind passed. The new elements are created first and the old ones deleted only once everything was created; if Foundry rejects anything (including documents it drops silently with only a console warning), the elements this call created are removed again and the scene is left as it was.
+  - Colours must be `#rrggbb` and light animation intensity 1–10; other values are refused before anything is sent to Foundry.
+  - Both tools need Allow Write Operations.
+
 ### Internal
 
 - **`formatItemDetails` adapter hook** (#133) — a system adapter can add system-specific fields to each item in `get-character`, such as skill ratings or weapon damage, so callers don't need a `get-character-entity` call per item. No built-in adapter uses it yet. An item's own id, name and type can't be overwritten, and an adapter error only drops that item's extra fields.

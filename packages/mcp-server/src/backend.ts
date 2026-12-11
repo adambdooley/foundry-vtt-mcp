@@ -1805,6 +1805,18 @@ async function startBackend(): Promise<void> {
 
                   break;
 
+                // Scene setup tools
+
+                case 'manage-scene':
+                  result = await sceneTools.handleManageScene(args);
+
+                  break;
+
+                case 'add-scene-elements':
+                  result = await sceneTools.handleAddSceneElements(args);
+
+                  break;
+
                 default:
                   throw new Error(`Unknown tool: ${name}`);
               }
