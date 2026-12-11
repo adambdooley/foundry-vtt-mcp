@@ -979,7 +979,7 @@ describe('rebuilding over earlier data and the report', () => {
       },
     });
     expect(actor.system.skills.thievery.rank).toBe(0);
-    expect(actor.system.skills.athletics.rank).toBe(1);
+    expect(actor.system.skills.athletics.rank).toBe(2);
     expect(actor.system.build.attributes.boosts).toEqual({
       '1': ['con', 'dex', 'str', 'cha'],
       '5': [],

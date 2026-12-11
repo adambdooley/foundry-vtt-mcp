@@ -29,6 +29,8 @@ The numbers below are computed from the rules and the pack data:
 
 If a value differs, check the structure first (items, slots, entries). Then report the difference.
 
+A plan's `skillSteps` are the ranks stored on the actor. A training from the class, background, heritage or a feature is applied by the rules and is not stored, but a skill increase on such a skill is: Athletics trained by the background and increased once is stored as 2.
+
 All plans:
 
 - every class feature up to the level is on the sheet once, and none above it;
@@ -40,6 +42,7 @@ All plans:
 
 - **Boosts:** alternate ancestry boosts cha and str (`alternateAncestryBoosts`), so the ancestry has no fixed boosts and no flaw.
 - **Attributes:** STR +2, DEX +2, CON 0, INT +1, WIS 0, CHA +4. HP 40.
+- **Skills:** expert in Diplomacy and Piloting; trained in Acrobatics, Arcana, Athletics, Computers, Crafting, Deception, Intimidation, Occultism, Performance, Religion, Society, Stealth and Thievery. Diplomacy (the envoy's skill), Society (Timelost), Athletics (From the Front) and Acrobatics and Performance (Pahtra Lore) are trained by the rules; the level 4 increase trains Thievery.
 - **Feats:** Predatory, Pahtra Lore, Long Whiskered, Unmistakable Lore and Bargain Hunter are bonus feats. Predatory answers claw.
 - **Items:**
   - the pulse gauntlet is held in one hand;
@@ -48,6 +51,7 @@ All plans:
 ### mystic (level 4, Pahtra)
 
 - **Attributes:** STR 0, DEX +2, CON 0, INT +2, WIS +4, CHA +1. HP 32.
+- **Skills:** expert in Medicine (Healing connection, level 3 increase); trained in Acrobatics, Arcana, Nature, Occultism, Performance, Religion, Society and Survival.
 - **Spellcasting:**
   - Divine Spontaneous Spells: Wis, trained, slots rank 1 ×4 and rank 2 ×4, 15 spells (Heal twice: rank 1 and rank 2).
   - Divine Focus Spells: Infusion.
@@ -59,12 +63,14 @@ All plans:
 ### operative (level 4, android)
 
 - **Attributes:** STR +2, DEX +4, CON 0, INT +3, WIS +1, CHA −1. HP 40.
+- **Skills:** expert in Computers (Artificial Scion, level 3 increase); trained in Acrobatics, Athletics, Crafting, Occultism, Piloting, Society, Stealth (Sniper) and Thievery (Starfinder Trapsmith).
 - **Changed from the earlier fixture:** Mobile Aim (class 1) and Quick Repair (skill 4) fill two slots the earlier fixture left empty; any valid feat would do. Terrain Stalker is in the skill 3 slot.
 - **Notes:** Experienced Smuggler and Internal Compartment are not added again (Sniper and Ancestral Paragon grant them).
 
 ### soldier (level 4, vesk)
 
 - **Attributes:** STR +3, DEX +1, CON +4, INT 0, WIS 0, CHA +1. HP 66.
+- **Skills:** expert in Athletics (Trooper, level 3 increase); trained in Acrobatics, Intimidation, Medicine and Stealth.
 
 ### mechanic (level 1, ysoki)
 
