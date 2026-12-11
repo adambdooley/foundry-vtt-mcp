@@ -1,0 +1,278 @@
+{
+  "name": "Test Mystic",
+  "level": 4,
+  "xp": 50,
+  "heroPoints": 0,
+  "hpCurrent": 26,
+  "focusCurrent": 1,
+  "credits": 1241,
+  "upb": 0,
+  "ancestry": "pahtra",
+  "heritage": "meyels-chosen-pahtra",
+  "background": "wayfinder",
+  "class": "mystic",
+  "choices": {
+    "connection": {
+      "connection": "healing"
+    }
+  },
+  "boosts": {
+    "ancestry": ["wis"],
+    "background": ["wis", "int"],
+    "levels": {
+      "1": ["dex", "int", "con", "wis"]
+    }
+  },
+  "skillSteps": {
+    "medicine": 2,
+    "religion": 1,
+    "survival": 1,
+    "society": 1,
+    "nature": 1,
+    "occultism": 1,
+    "arcana": 1
+  },
+  "loreSteps": {
+    "Life Science Lore": 1,
+    "Pahtra Lore": 2
+  },
+  "feats": [
+    {
+      "slug": "pahtra-lore",
+      "group": "ancestry",
+      "level": 1
+    },
+    {
+      "slug": "cantrip-expansion",
+      "group": "class",
+      "level": 2
+    },
+    {
+      "slug": "unmistakable-lore",
+      "group": "skill",
+      "level": 2
+    },
+    {
+      "slug": "untrained-improvisation",
+      "group": "general",
+      "level": 3
+    },
+    {
+      "slug": "cloud-storage",
+      "group": "class",
+      "level": 4
+    },
+    {
+      "slug": "robust-recovery",
+      "group": "skill",
+      "level": 4
+    }
+  ],
+  "spellcasting": {
+    "spontaneous": {
+      "name": "Divine Spontaneous Spells",
+      "tradition": "divine",
+      "type": "spontaneous",
+      "attribute": "wis",
+      "slots": {
+        "1": 4,
+        "2": 4
+      }
+    },
+    "focus": {
+      "name": "Divine Focus Spells",
+      "tradition": "divine",
+      "type": "focus",
+      "attribute": "wis"
+    }
+  },
+  "spells": [
+    {
+      "slug": "ricochet",
+      "rank": 0,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "shield",
+      "rank": 0,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "eldritch-lance",
+      "rank": 0,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "bless",
+      "rank": 1,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "wisp-ally",
+      "rank": 1,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "guidance",
+      "rank": 0,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "reorient",
+      "rank": 0,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "stumble",
+      "rank": 0,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "soul-surge",
+      "rank": 2,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "darkness",
+      "rank": 2,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "command",
+      "rank": 1,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "heal",
+      "rank": 2,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "stabilize",
+      "rank": 0,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "heal",
+      "rank": 1,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "false-vitality",
+      "rank": 2,
+      "entry": "spontaneous"
+    },
+    {
+      "slug": "infusion",
+      "rank": 1,
+      "entry": "focus"
+    }
+  ],
+  "items": [
+    {
+      "slug": "medkit-commercial",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "comm-unit",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "knife",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "explorers-canteen",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "laser-pistol",
+      "quantity": 1,
+      "equipped": true,
+      "held": "primary",
+      "grade": null
+    },
+    {
+      "slug": "battery-commercial",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "medpatch-tactical",
+      "quantity": 2,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "hypopen-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "smoke-grenade-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "quilted-armor",
+      "quantity": 1,
+      "equipped": true,
+      "held": null,
+      "grade": "tactical"
+    },
+    {
+      "slug": "medpatch-commercial",
+      "quantity": 2,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "regenerative-rune-splice",
+      "quantity": 1,
+      "equipped": true,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "ultralight-wings-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    }
+  ],
+  "customItems": [
+    {
+      "name": "Rope ladder, 10 m",
+      "type": "equipment"
+    },
+    {
+      "name": "Signal flare kit",
+      "type": "equipment"
+    },
+    {
+      "name": "Healing shot (1d6, instant)",
+      "type": "equipment"
+    }
+  ]
+}

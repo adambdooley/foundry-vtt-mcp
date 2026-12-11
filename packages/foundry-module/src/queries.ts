@@ -63,6 +63,10 @@ export class QueryHandlers {
     CONFIG.queries[`${modulePrefix}.getCompendiumDocumentFull`] =
       this.handleGetCompendiumDocumentFull.bind(this);
     CONFIG.queries[`${modulePrefix}.addActorsToScene`] = this.handleAddActorsToScene.bind(this);
+    CONFIG.queries[`${modulePrefix}.sf2e-build-character`] =
+      this.handleSf2eBuildCharacter.bind(this);
+    CONFIG.queries[`${modulePrefix}.sf2e-export-character`] =
+      this.handleSf2eExportCharacter.bind(this);
     CONFIG.queries[`${modulePrefix}.validateWritePermissions`] =
       this.handleValidateWritePermissions.bind(this);
     CONFIG.queries[`${modulePrefix}.createJournalEntry`] = this.handleCreateJournalEntry.bind(this);
@@ -569,6 +573,40 @@ export class QueryHandlers {
         `Failed to get compendium document: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
     }
+  }
+
+  /**
+   * Handle Starfinder 2e character build request
+   */
+  private async handleSf2eBuildCharacter(data: {
+    plan: any;
+    actorIdentifier?: string;
+    replace?: boolean;
+    dryRun?: boolean;
+    folder?: string;
+  }): Promise<any> {
+    const gmCheck = this.validateGMAccess();
+    if (!gmCheck.allowed) {
+      return { error: 'Access denied', success: false };
+    }
+    if (!data?.plan || typeof data.plan !== 'object') {
+      throw new Error('plan object is required');
+    }
+    return await this.dataAccess.sf2eBuildCharacter(data);
+  }
+
+  /**
+   * Handle Starfinder 2e character export request (read-only)
+   */
+  private async handleSf2eExportCharacter(data: { actorIdentifier: string }): Promise<any> {
+    const gmCheck = this.validateGMAccess();
+    if (!gmCheck.allowed) {
+      return { error: 'Access denied', success: false };
+    }
+    if (typeof data?.actorIdentifier !== 'string' || data.actorIdentifier === '') {
+      throw new Error('actorIdentifier is required');
+    }
+    return await this.dataAccess.sf2eExportCharacter({ actorIdentifier: data.actorIdentifier });
   }
 
   /**

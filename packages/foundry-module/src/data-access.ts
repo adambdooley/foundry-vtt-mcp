@@ -1,9 +1,19 @@
 import { MODULE_ID, ERROR_MESSAGES, TOKEN_DISPOSITIONS } from './constants.js';
 import { permissionManager } from './permissions.js';
 import { transactionManager } from './transaction-manager.js';
+import {
+  Sf2eCharacterBuilder,
+  Sf2eIncompletePlanError,
+  type Sf2eBuildPlan,
+  type Sf2eBuildReport,
+} from './sf2e-character-builder.js';
+import { exportSf2eCharacter, type Sf2eExportResult } from './sf2e-character-exporter.js';
 
 // The same five characters foundry.utils.escapeHTML replaces in v14, kept local because
 // that helper isn't confirmed in v13, this module's minimum.
+/** Where a Starfinder 2e build keeps the copy of an actor it changes, until it is done. */
+export const SF2E_BACKUP_FOLDER = 'sf2e builder backups';
+
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -8101,6 +8111,415 @@ export class FoundryDataAccess {
     }
   }
 
+  // ===== STARFINDER 2E CHARACTER BUILD =====
+
+  /** Quiet time to wait for other modules' late writes before and after a restore (ms). */
+  private sf2eSettleMs = 750;
+  /** Ids of the actors a build is running on. */
+  private sf2eBuildsRunning = new Set<string>();
+  /** The last folder step of a build; the next one waits for it (see sf2eFolderStep). */
+  private sf2eFolderQueue: Promise<unknown> = Promise.resolve();
+  /** Folders a running build created, with the number of running builds using each. */
+  private sf2eNewFolders = new Map<string, number>();
+
+  /**
+   * Build a Starfinder 2e character from a build plan (see sf2e-character-builder.ts).
+   *
+   * Fills an existing empty character or creates a new one; with replace, an existing
+   * build is cleared first. The whole plan is resolved and checked before anything is
+   * changed, and a plan that would leave the character incomplete is refused. If the build
+   * still fails part way, a newly created actor is deleted again and an existing one is
+   * restored from a copy taken first, so a failed build never leaves a half-built
+   * character. That copy is also saved as a GM-only actor in SF2E_BACKUP_FOLDER until the
+   * build is done, so it survives the GM's tab reloading mid-build; a failed restore keeps
+   * it and names it in the error.
+   */
+  async sf2eBuildCharacter(request: {
+    plan: Sf2eBuildPlan;
+    actorIdentifier?: string;
+    replace?: boolean;
+    dryRun?: boolean;
+    folder?: string;
+  }): Promise<Sf2eBuildReport> {
+    this.validateFoundryState();
+    if ((game as any).system?.id !== 'sf2e') {
+      throw new Error(
+        `Starfinder 2e character builds need the sf2e system (active: ${(game as any).system?.id})`
+      );
+    }
+    const dryRun = request.dryRun === true;
+    let actor: any = null;
+    if (request.actorIdentifier) {
+      actor = this.findSf2eBuildTarget(request.actorIdentifier);
+      if (actor.items.size > 0 && !request.replace) {
+        const abc = Array.from<any>(actor.items)
+          .filter(i => ['ancestry', 'background', 'class', 'heritage'].includes(i.type))
+          .map(i => i.name);
+        throw new Error(
+          `${actor.name} already has ${actor.items.size} item(s)` +
+            `${abc.length > 0 ? ` (${abc.join(', ')})` : ''}. Pass replace to clear them and ` +
+            'build the character from the plan alone.'
+        );
+      }
+    }
+
+    const builder = new Sf2eCharacterBuilder(request.plan, { dryRun, newActor: !actor });
+    // A dry run only reads.
+    if (dryRun) return builder.build(actor);
+
+    // A build creates an actor or the items of one (and, on replace, a backup actor). The
+    // permission manager has no operation for changing an existing actor, so a fill or
+    // replace is checked as createActor too; the audit says which it is.
+    const permissionCheck = permissionManager.checkWritePermission('createActor', { quantity: 1 });
+    if (!permissionCheck.allowed) {
+      throw new Error(`${ERROR_MESSAGES.ACCESS_DENIED}: ${permissionCheck.reason}`);
+    }
+    permissionManager.auditPermissionCheck('createActor', permissionCheck, {
+      name: request.plan?.name,
+      actorIdentifier: request.actorIdentifier,
+      mode: !actor ? 'create' : request.replace ? 'replace' : 'fill',
+    });
+
+    // One build per actor at a time: a retry after a timeout while the first build (or its
+    // restore) still runs would otherwise fight it over the same items.
+    if (actor && this.sf2eBuildsRunning.has(actor.id)) {
+      throw new Error(
+        `A build of ${actor.name} is still running in Foundry; wait for it to finish ` +
+          '(check the actor) before starting another.'
+      );
+    }
+    if (actor) this.sf2eBuildsRunning.add(actor.id);
+    try {
+      return await this.sf2eApplyBuild(builder, request, actor);
+    } finally {
+      if (actor) this.sf2eBuildsRunning.delete(actor.id);
+    }
+  }
+
+  private async sf2eApplyBuild(
+    builder: Sf2eCharacterBuilder,
+    request: { plan: Sf2eBuildPlan; replace?: boolean; folder?: string },
+    actor: any
+  ): Promise<Sf2eBuildReport> {
+    // Resolve and check everything first: a plan that cannot be applied completely is
+    // refused before any item is deleted or any actor created.
+    const checked = await builder.prepare();
+    if (checked.problems.length > 0) {
+      const error = new Sf2eIncompletePlanError(checked.problems);
+      this.auditLog(
+        'sf2eBuildCharacter',
+        { actorId: actor?.id, name: request.plan?.name },
+        'failure',
+        error.message
+      );
+      throw new Error(`Character build refused: ${error.message} Nothing was changed.`);
+    }
+
+    // Everything needed to put an existing actor back as it was: in memory, and as a
+    // backup actor in the world, which survives the GM's tab reloading mid-build.
+    const snapshot = actor ? actor.toObject() : null;
+    let backup: any = null;
+    if (actor) {
+      try {
+        backup = await this.createSf2eBackup(actor, snapshot);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.auditLog(
+          'sf2eBuildCharacter',
+          { actorId: actor.id, name: request.plan?.name },
+          'failure',
+          message
+        );
+        throw new Error(
+          `Character build refused: saving a backup of ${actor.name} failed (${message}). ` +
+            'Nothing was changed.'
+        );
+      }
+    }
+    let createdActor: any = null;
+    let createdFolder: string | null = null;
+    try {
+      if (actor && request.replace && actor.items.size > 0) {
+        await actor.deleteEmbeddedDocuments(
+          'Item',
+          Array.from<any>(actor.items).map(i => i.id),
+          { render: false }
+        );
+      }
+      if (!actor) {
+        const folderName = request.folder || 'Foundry MCP Imported Actors';
+        // Finding or creating the folder and creating the actor in it are one step, so a
+        // failed build running at the same time cannot remove the folder in between.
+        actor = await this.sf2eFolderStep(async () => {
+          const existed = (game.folders as any)?.find?.(
+            (f: any) => f.name === folderName && f.type === 'Actor'
+          );
+          const folder = await this.getOrCreateFolder(folderName, 'Actor');
+          // A folder a running build created is removed again if all builds into it fail.
+          if (folder && (!existed || this.sf2eNewFolders.has(folder))) {
+            this.sf2eNewFolders.set(folder, (this.sf2eNewFolders.get(folder) ?? 0) + 1);
+            createdFolder = folder;
+          }
+          return Actor.create({
+            name: request.plan.name,
+            type: 'character',
+            ...(folder ? { folder } : {}),
+          } as any);
+        });
+        if (!actor) throw new Error(`Failed to create actor "${request.plan.name}"`);
+        createdActor = actor;
+      }
+      await builder.apply(actor);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      let outcome: string;
+      try {
+        if (createdActor) {
+          // Let other modules' hooks on the items just created finish first: writing to
+          // an actor that is gone fails on their side.
+          await this.waitForQuietActor(createdActor);
+          await createdActor.delete();
+          outcome = 'The new actor was deleted again.';
+        } else if (snapshot) {
+          await this.restoreActorSnapshot(actor, snapshot);
+          outcome = `${snapshot.name} was restored to how it was before the build.`;
+        } else {
+          outcome = 'No actor was created.';
+        }
+      } catch (restoreError) {
+        const why = restoreError instanceof Error ? restoreError.message : restoreError;
+        const copy = backup
+          ? `a copy of the actor before the build is in folder "${SF2E_BACKUP_FOLDER}": ` +
+            `${backup.name} (${backup.id}).`
+          : 'check it by hand.';
+        outcome = `Restoring the actor failed too (${why}); ${copy}`;
+        backup = null;
+      }
+      // Restored: the backup is not needed any more. A backup left behind does no harm.
+      if (backup) await this.deleteSf2eBackup(backup).catch(() => undefined);
+      // An empty folder left behind is harmless; failing to remove it is not reported.
+      if (createdFolder) await this.releaseSf2eFolder(createdFolder, true).catch(() => undefined);
+      this.auditLog(
+        'sf2eBuildCharacter',
+        { actorId: actor?.id, name: request.plan?.name },
+        'failure',
+        message
+      );
+      throw new Error(`Character build failed: ${message}. ${outcome}`);
+    }
+
+    if (createdFolder) await this.releaseSf2eFolder(createdFolder, false);
+    let backupLeft: string | null = null;
+    if (backup) {
+      try {
+        await this.deleteSf2eBackup(backup);
+      } catch (error) {
+        backupLeft =
+          `The backup ${backup.name} (${backup.id}) in folder "${SF2E_BACKUP_FOLDER}" could ` +
+          `not be deleted (${error instanceof Error ? error.message : error}); delete it by hand.`;
+      }
+    }
+    // The character is complete. Current values and the report come after, outside the
+    // rollback: a problem there is a note in the report, not a reason to undo the build.
+    this.auditLog('sf2eBuildCharacter', { actorId: actor.id, name: request.plan.name }, 'success');
+    const report = await builder.finish(actor);
+    if (backupLeft) report.notes.push(backupLeft);
+    return report;
+  }
+
+  /**
+   * Save a copy of the actor as a world actor before a build changes it: "<name> (backup
+   * <ISO time>)" in the folder SF2E_BACKUP_FOLDER (created if needed), GM only, flagged
+   * with the source actor's id. Restoring from memory needs the GM's tab to stay open; the
+   * copy does not.
+   */
+  private createSf2eBackup(actor: any, snapshot: any): Promise<any> {
+    return this.sf2eFolderStep(async () => {
+      const folder = await this.getOrCreateFolder(SF2E_BACKUP_FOLDER, 'Actor');
+      if (!folder) throw new Error(`could not create the folder "${SF2E_BACKUP_FOLDER}"`);
+      const time = new Date().toISOString();
+      const data = JSON.parse(JSON.stringify(snapshot));
+      delete data._id;
+      data.name = `${snapshot.name} (backup ${time})`;
+      data.folder = folder;
+      data.ownership = { default: 0 };
+      data.flags = {
+        ...(data.flags ?? {}),
+        [MODULE_ID]: {
+          ...(data.flags?.[MODULE_ID] ?? {}),
+          sf2eBuildBackup: { sourceActorId: actor.id, createdAt: time },
+        },
+      };
+      const backup = await Actor.create(data, { render: false } as any);
+      if (!backup) throw new Error('Foundry did not create the backup actor');
+      // sf2e makes every new character LIMITED for players on create, whatever the data says,
+      // so the backup is made GM-only by an update and checked.
+      if (backup.ownership?.default !== 0) {
+        await backup.update({ ownership: { default: 0 } }, { render: false } as any);
+      }
+      if (backup.ownership?.default !== 0) {
+        await backup.delete();
+        throw new Error('could not make the backup actor GM-only');
+      }
+      return backup;
+    });
+  }
+
+  /** Delete a backup, and its folder once no actor is left in it. */
+  private deleteSf2eBackup(backup: any): Promise<void> {
+    return this.sf2eFolderStep(async () => {
+      const folderId = backup.folder?.id ?? backup.folder;
+      await backup.delete();
+      const folder = (game.folders as any)?.get?.(folderId);
+      if (!folder) return;
+      const inside = Array.from<any>((game.actors as any) ?? []).some(
+        a => (a.folder?.id ?? a.folder) === folderId
+      );
+      if (!inside) await folder.delete();
+    });
+  }
+
+  /**
+   * Export a Starfinder 2e character as a build plan for sf2eBuildCharacter (see
+   * sf2e-character-exporter.ts). Read-only: nothing is created, changed or opened. The
+   * plan is checked with the builder's own dry run; what it cannot express is listed in
+   * the warnings.
+   */
+  async sf2eExportCharacter(request: { actorIdentifier: string }): Promise<Sf2eExportResult> {
+    this.validateFoundryState();
+    if ((game as any).system?.id !== 'sf2e') {
+      throw new Error(
+        `Starfinder 2e character exports need the sf2e system (active: ${(game as any).system?.id})`
+      );
+    }
+    if (typeof request?.actorIdentifier !== 'string' || request.actorIdentifier === '') {
+      throw new Error('actorIdentifier is required');
+    }
+    const actor = this.findSf2eBuildTarget(request.actorIdentifier);
+    return exportSf2eCharacter(actor);
+  }
+
+  /** The character to fill or rebuild: by id, or by a name no other actor has. */
+  private findSf2eBuildTarget(identifier: string): any {
+    const actors = game.actors as any;
+    let actor = actors?.get(identifier) ?? null;
+    if (!actor) {
+      // Exact name only, and only one: filling the wrong actor would overwrite someone's
+      // character.
+      const named = Array.from<any>(actors ?? []).filter(a => a.name === identifier);
+      if (named.length > 1) {
+        throw new Error(
+          `${named.length} actors are named "${identifier}"; pass the id of the one you mean ` +
+            `(${named.map(a => a.id).join(', ')})`
+        );
+      }
+      actor = named[0] ?? null;
+    }
+    if (!actor) throw new Error(`No actor with id or exact name "${identifier}"`);
+    if (actor.type !== 'character') {
+      throw new Error(`${actor.name} is a ${actor.type}, not a character`);
+    }
+    return actor;
+  }
+
+  /**
+   * Run a build's folder step (find or create a folder and create an actor in it, or remove
+   * a folder) after any other build's folder step has finished.
+   */
+  private sf2eFolderStep<T>(step: () => Promise<T>): Promise<T> {
+    const run = this.sf2eFolderQueue.then(step, step);
+    this.sf2eFolderQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
+   * A build is done with a folder a build created. When no running build uses it any more
+   * and this one failed, remove it if nothing is in it by now: no actor and no subfolder.
+   * Checked inside the folder step, so a build that is putting an actor into the folder
+   * has done so before the check.
+   */
+  private releaseSf2eFolder(folderId: string, failed: boolean): Promise<void> {
+    return this.sf2eFolderStep(async () => {
+      const users = (this.sf2eNewFolders.get(folderId) ?? 1) - 1;
+      if (users > 0) {
+        this.sf2eNewFolders.set(folderId, users);
+        return;
+      }
+      this.sf2eNewFolders.delete(folderId);
+      if (!failed) return;
+      const folder = (game.folders as any)?.get?.(folderId);
+      if (!folder) return;
+      const inside = Array.from<any>((game.actors as any) ?? []).some(
+        a => (a.folder?.id ?? a.folder) === folderId
+      );
+      const subfolders = Array.from<any>((game.folders as any) ?? []).some(
+        f => (f.folder?.id ?? f.folder) === folderId
+      );
+      if (!inside && !subfolders && (folder.children?.length ?? 0) === 0) await folder.delete();
+    });
+  }
+
+  /** The actor's whole content (without _stats), to tell when something changed. */
+  private actorContentKey(actor: any): string {
+    return JSON.stringify(sf2eComparable(actor.toObject()));
+  }
+
+  /**
+   * Wait until nothing has changed on the actor (its data, items or effects) for a while.
+   * Other modules react to item creation in their own hooks and write to the actor
+   * afterwards (e.g. an effect for newly created armor); those writes must land before a
+   * restore, or they land on the restored actor.
+   */
+  private async waitForQuietActor(actor: any): Promise<void> {
+    const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+    let key = this.actorContentKey(actor);
+    for (let round = 0; round < 8; round++) {
+      await sleep(this.sf2eSettleMs);
+      const now = this.actorContentKey(actor);
+      if (now === key) return;
+      key = now;
+    }
+  }
+
+  /**
+   * Put an actor back to a toObject() snapshot: its name, image, data, flags, token, and
+   * the same items and effects (same ids, same content).
+   *
+   * Done the way Foundry's own "Import Data" does it (ClientDocument#importFromJSON): one
+   * update of the whole source with diff and recursive off, which replaces the embedded
+   * collections as stored. Recreating the items with createEmbeddedDocuments instead would
+   * run the system's item-creation workflow again: ABC items would grant their features a
+   * second time and GrantItem rules would duplicate the items they already granted. With
+   * diff or recursive off, the system's CharacterPF2e/CreaturePF2e/ActorPF2e _preUpdate
+   * return before their level-change handling, so the level going back does not create or
+   * delete class features either.
+   *
+   * Other modules may still write to the actor after that (their hooks on the build's
+   * items run asynchronously), so the restore waits for the actor to be quiet and compares
+   * the actor with the snapshot (everything but _stats); if anything differs, it applies
+   * the snapshot again. Anything added to the actor while the build ran is removed with
+   * the rest. It fails unless the actor ends equal to the snapshot. Worst case it takes
+   * 5 rounds of waiting of at most 8 x sf2eSettleMs each (30 s).
+   */
+  private async restoreActorSnapshot(actor: any, snapshot: any): Promise<void> {
+    const restore = () => actor.update(snapshot, { diff: false, recursive: false, render: false });
+    const want = sf2eComparable(snapshot);
+    await this.waitForQuietActor(actor);
+    await restore();
+    const rounds = 4;
+    for (let round = 1; ; round++) {
+      await this.waitForQuietActor(actor);
+      const differs = sf2eDifferences(want, sf2eComparable(actor.toObject()));
+      if (differs.length === 0) return;
+      if (round === rounds) {
+        throw new Error(
+          `the actor does not match its copy after the restore (differs in: ${differs.join(', ')})`
+        );
+      }
+      await restore();
+    }
+  }
+
   // ===== PLAYLIST MANAGEMENT (CRUD + PLAYBACK) =====
 
   /**
@@ -12114,3 +12533,35 @@ const WARLOCK_PACT_TABLE: Array<{ max: number; level: number }> = [
   { max: 4, level: 5 }, // level 19
   { max: 4, level: 5 }, // level 20
 ];
+
+/** An actor source in a form to compare: without _stats, items and effects by id. */
+function sf2eComparable(source: any): Record<string, string> {
+  const stable = (value: any): any => {
+    if (Array.isArray(value)) return value.map(stable);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.keys(value)
+          .filter(k => k !== '_stats')
+          .sort()
+          .map(k => [k, stable(value[k])])
+      );
+    }
+    return value;
+  };
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries<any>(source ?? {})) {
+    if (key === '_stats') continue;
+    if (key === 'items' || key === 'effects') {
+      for (const doc of value ?? []) out[`${key}.${doc._id}`] = JSON.stringify(stable(doc));
+    } else {
+      out[key] = JSON.stringify(stable(value));
+    }
+  }
+  return out;
+}
+
+/** The keys (actor fields, items.<id>, effects.<id>) where two comparables differ. */
+function sf2eDifferences(want: Record<string, string>, have: Record<string, string>): string[] {
+  const keys = new Set([...Object.keys(want), ...Object.keys(have)]);
+  return [...keys].filter(k => want[k] !== have[k]).sort();
+}

@@ -1,0 +1,281 @@
+{
+  "name": "Test Envoy",
+  "level": 4,
+  "xp": 50,
+  "heroPoints": 1,
+  "hpCurrent": 32,
+  "focusCurrent": null,
+  "credits": 7211,
+  "upb": 0,
+  "ancestry": "pahtra",
+  "heritage": "meyels-chosen-pahtra",
+  "background": "timelost",
+  "class": "envoy",
+  "choices": {
+    "envoy": {
+      "skill": "diplomacy"
+    },
+    "leadership-style": {
+      "style": "from-the-front"
+    },
+    "predatory": {
+      "predatory": "claw"
+    }
+  },
+  "boosts": {
+    "alternateAncestry": true,
+    "ancestry": ["cha", "str"],
+    "background": ["cha", "dex"],
+    "levels": {
+      "1": ["cha", "int", "str", "dex"]
+    }
+  },
+  "skillSteps": {
+    "diplomacy": 2,
+    "deception": 1,
+    "intimidation": 1,
+    "crafting": 1,
+    "arcana": 1,
+    "stealth": 1,
+    "piloting": 2,
+    "occultism": 1,
+    "computers": 1,
+    "religion": 1,
+    "thievery": 1
+  },
+  "loreSteps": {
+    "Pahtra Lore": 2
+  },
+  "feats": [
+    {
+      "slug": "competitive-spirit",
+      "group": "ancestry",
+      "level": 1
+    },
+    {
+      "slug": "predatory",
+      "group": null,
+      "level": 1
+    },
+    {
+      "slug": "pahtra-lore",
+      "group": null,
+      "level": 1
+    },
+    {
+      "slug": "go-to-ground",
+      "group": "class",
+      "level": 1
+    },
+    {
+      "slug": "change-of-plans",
+      "group": "class",
+      "level": 2
+    },
+    {
+      "slug": "glad-hand",
+      "group": "skill",
+      "level": 2
+    },
+    {
+      "slug": "prescient-planner",
+      "group": "general",
+      "level": 3
+    },
+    {
+      "slug": "unmistakable-lore",
+      "group": null,
+      "level": 3
+    },
+    {
+      "slug": "bargain-hunter",
+      "group": null,
+      "level": null
+    },
+    {
+      "slug": "long-whiskered",
+      "group": null,
+      "level": 3
+    },
+    {
+      "slug": "feign-death",
+      "group": "skill",
+      "level": 4
+    },
+    {
+      "slug": "search-high-and-low",
+      "group": "class",
+      "level": 4
+    }
+  ],
+  "spells": [],
+  "items": [
+    {
+      "slug": "pulse-gauntlet",
+      "quantity": 1,
+      "equipped": true,
+      "held": "primary",
+      "grade": "advanced"
+    },
+    {
+      "slug": "pulse-gauntlet",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": "advanced"
+    },
+    {
+      "slug": "battery-commercial",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "chem-tank-commercial",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "zero-pistol",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "laser-pistol",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "electromag-grenade-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "medpatch-commercial",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "medpatch-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "hypopen-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "battery-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "dueling-sword",
+      "quantity": 1,
+      "equipped": true,
+      "held": "primary",
+      "grade": "advanced"
+    },
+    {
+      "slug": "seeker-rifle",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": "advanced"
+    },
+    {
+      "slug": "incendiary-grenade-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "ghost-killer",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "uniclamp",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "force-field-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "filtered-rebreather-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "shotalashu-armor",
+      "quantity": 1,
+      "equipped": true,
+      "held": null,
+      "grade": "tactical"
+    },
+    {
+      "slug": "force-field-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "snipers-scope-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "load-lifter-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "battery-advanced",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    }
+  ],
+  "customItems": [
+    {
+      "name": "Ancient map stylus",
+      "type": "equipment"
+    }
+  ]
+}
