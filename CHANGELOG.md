@@ -20,6 +20,8 @@
   - Colours must be `#rrggbb` and light animation intensity 1–10; other values are refused before anything is sent to Foundry.
   - Both tools need Allow Write Operations.
 
+- **`manage-actors` place: tokens at exact positions on any scene** (#140) — the `place` action takes `tokens`: each an existing world actor with x, y in grid spaces (or map pixels) from the map's top-left corner, plus an optional token name, token image and hidden flag. `scene` picks the scene (it need not be active, so a fight can be set up before the players get there). Only the placed token changes, not the actor, so one actor can be placed several times as numbered tokens. Actors, images and positions are checked before anything is created; tokens Foundry silently rejects undo the whole call. `actorIds` with `placement` work as before.
+
 - **Configurable listen address** (#136, #139) — set `FOUNDRY_BIND_ADDRESS` to choose the network interface the MCP server listens on, e.g. `127.0.0.1` so only the same machine can connect. Unset, it listens as before.
 
 ### Fixes
