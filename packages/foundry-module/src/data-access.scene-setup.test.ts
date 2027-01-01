@@ -791,4 +791,241 @@ describe('scene setup', () => {
       );
     });
   });
+
+  describe('follow-ups', () => {
+    const wall = {
+      points: [
+        [0, 0],
+        [1, 0],
+      ],
+    };
+
+    it('keeps the new elements when deleting the old ones fails part-way', async () => {
+      const scene = makeScene();
+      stubWorld({ scenes: [scene] });
+      scene.createEmbeddedDocuments.mockImplementation(async (type: string, docs: any[]) =>
+        docs.map((d, i) => ({ ...d, id: `${type}-new-${i}` }))
+      );
+      scene.deleteEmbeddedDocuments.mockImplementation(async (type: string, ids: string[]) => {
+        if (type === 'AmbientLight') throw new Error('offline');
+        return ids;
+      });
+
+      const result = await access().addSceneElements({
+        scene_identifier: 'sc1',
+        clear_existing: true,
+        walls: [wall],
+        lights: [{ x: 1, y: 1, dim: 10 }],
+      });
+
+      // The old walls are gone, so the new walls must stay; nothing new is deleted.
+      expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledTimes(2);
+      expect(scene.deleteEmbeddedDocuments).not.toHaveBeenCalledWith('Wall', ['Wall-new-0']);
+      expect(result).toMatchObject({
+        success: false,
+        walls: { created: 1, deleted: 2 },
+        lights: { created: 1, deleted: 0, deleteError: 'offline' },
+      });
+      expect(result.warning).toMatch(/old lights could not be deleted/);
+    });
+
+    it('refuses a scene name that more than one scene has', async () => {
+      const a = makeScene();
+      const b = { ...makeScene(), id: 'sc2' };
+      stubWorld({ scenes: [a, b] });
+
+      await expect(
+        access().updateScene({ scene_identifier: 'Swamp River', darkness: 1 })
+      ).rejects.toThrow(/2 scenes are named "Swamp River"; use the scene ID instead \(sc1, sc2\)/);
+      await access().updateScene({ scene_identifier: 'sc2', darkness: 1 });
+      expect(b.update).toHaveBeenCalled();
+      expect(a.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses images from other websites but allows the world server and The Forge', async () => {
+      const { sceneCreate } = stubWorld();
+      vi.stubGlobal('window', {
+        location: { href: 'https://vtt.example.com/game', origin: 'https://vtt.example.com' },
+      });
+
+      for (const src of [
+        'https://tracker.example.net/pixel.png',
+        '//tracker.example.net/pixel.png',
+        'data:image/png;base64,AAAA',
+        'javascript:alert(1)',
+      ]) {
+        await expect(access().createScene({ name: 'X', background_image: src })).rejects.toThrow(
+          /not in this world's file storage/
+        );
+      }
+      expect(sceneCreate).not.toHaveBeenCalled();
+
+      await access().createScene({
+        name: 'Same server',
+        background_image: 'https://vtt.example.com/maps/a.jpg',
+      });
+      await access().createScene({
+        name: 'Forge',
+        background_image: 'https://assets.forge-vtt.com/abc/maps/a.jpg',
+      });
+      expect(sceneCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it('allows the configured S3 bucket only', async () => {
+      const { sceneCreate } = stubWorld();
+      vi.stubGlobal('window', {
+        location: { href: 'https://vtt.example.com/game', origin: 'https://vtt.example.com' },
+      });
+      (globalThis as any).game.data = { files: { s3: { buckets: ['my-maps'] } } };
+      vi.stubGlobal('FilePicker', {
+        matchS3URL: (url: string) => {
+          const m = url.match(/^https:\/\/(?<bucket>[^.]+)\.s3\.amazonaws\.com\/(?<key>.*)/);
+          return m;
+        },
+      });
+
+      await access().createScene({
+        name: 'S3',
+        background_image: 'https://my-maps.s3.amazonaws.com/maps/a.jpg',
+      });
+      await expect(
+        access().createScene({
+          name: 'Other bucket',
+          background_image: 'https://someone-else.s3.amazonaws.com/pixel.png',
+        })
+      ).rejects.toThrow(/not in this world's file storage/);
+      expect(sceneCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives up on an image that never loads', async () => {
+      vi.useFakeTimers();
+      try {
+        const { sceneCreate } = stubWorld();
+        class HangingImage {
+          onload: (() => void) | null = null;
+          onerror: (() => void) | null = null;
+          set src(_value: string) {}
+        }
+        vi.stubGlobal('Image', HangingImage);
+
+        const pending = access().createScene({ name: 'X', background_image: 'maps/slow.jpg' });
+        const assertion = expect(pending).rejects.toThrow(/Timed out loading background image/);
+        await vi.advanceTimersByTimeAsync(8000);
+        await assertion;
+        expect(sceneCreate).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('refuses an audio-only file as a map', async () => {
+      stubWorld();
+      class AudioOnly {
+        videoWidth = 0;
+        videoHeight = 0;
+        onloadedmetadata: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(_value: string) {
+          queueMicrotask(() => this.onloadedmetadata?.());
+        }
+      }
+      vi.stubGlobal('document', { createElement: () => new AudioOnly() });
+
+      await expect(
+        access().createScene({ name: 'X', background_image: 'music/theme.ogg' })
+      ).rejects.toThrow(/has no video track/);
+    });
+
+    it('refuses grid coordinates on a hex grid but accepts pixels', async () => {
+      const scene = makeScene();
+      scene._source.grid.type = GRID_TYPES.HEXODDR;
+      stubWorld({ scenes: [scene] });
+
+      await expect(
+        access().addSceneElements({ scene_identifier: 'sc1', walls: [wall] })
+      ).rejects.toThrow(/hex grid.*units "pixels"/);
+      expect(scene.createEmbeddedDocuments).not.toHaveBeenCalled();
+
+      await access().addSceneElements({
+        scene_identifier: 'sc1',
+        units: 'pixels',
+        walls: [
+          {
+            points: [
+              [0, 0],
+              [140, 0],
+            ],
+          },
+        ],
+      });
+      expect(scene.createEmbeddedDocuments).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes the new scene and folder when a later step fails', async () => {
+      const { created } = stubWorld();
+      const deletes: string[] = [];
+      (globalThis as any).Scene.create = vi.fn(async (data: any) => {
+        const scene = {
+          ...makeScene(14),
+          ...data,
+          delete: vi.fn(async () => deletes.push('scene')),
+        };
+        scene.firstLevel = { update: vi.fn().mockRejectedValue(new Error('bad level')) };
+        created.push(scene);
+        return scene;
+      });
+      (globalThis as any).Folder.create = vi.fn(async (data: any) => ({
+        id: 'newFolder',
+        ...data,
+        delete: vi.fn(async () => deletes.push('folder')),
+      }));
+
+      await expect(
+        access().createScene({ name: 'X', folder: 'New', background_image: 'maps/a.jpg' })
+      ).rejects.toThrow(/bad level.*What this call created was removed again/);
+      expect(deletes).toEqual(['scene', 'folder']);
+    });
+
+    it('makes a thumbnail for a new v14 scene', async () => {
+      const { created } = stubWorld();
+      const sceneCreate = (globalThis as any).Scene.create;
+      (globalThis as any).Scene.create = vi.fn(async (data: any) => {
+        const scene = await sceneCreate(data);
+        scene.createThumbnail = vi.fn().mockResolvedValue({ thumb: 'data:image/webp;base64,AA' });
+        return scene;
+      });
+
+      await access().createScene({ name: 'X', background_image: 'maps/a.jpg' });
+
+      expect(created[0].createThumbnail).toHaveBeenCalled();
+      expect(created[0].update).toHaveBeenCalledWith({ thumb: 'data:image/webp;base64,AA' });
+    });
+
+    it('still creates the scene when the thumbnail fails', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { created } = stubWorld();
+      const sceneCreate = (globalThis as any).Scene.create;
+      (globalThis as any).Scene.create = vi.fn(async (data: any) => {
+        const scene = await sceneCreate(data);
+        scene.createThumbnail = vi.fn().mockRejectedValue(new Error('no canvas'));
+        return scene;
+      });
+
+      const result = await access().createScene({ name: 'X', background_image: 'maps/a.jpg' });
+      expect(result.success).toBe(true);
+      expect(created[0].createThumbnail).toHaveBeenCalled();
+    });
+
+    it('repositions elements when a scene with a map changes size or padding', async () => {
+      const scene = makeScene(13);
+      stubWorld({ scenes: [scene], version: 13 });
+
+      const result = await access().updateScene({ scene_identifier: 'sc1', padding: 0.25 });
+      expect(scene.update).toHaveBeenCalledWith({ padding: 0.25 }, { autoReposition: true });
+      expect(result.elementsRepositioned).toBe(true);
+
+      await access().updateScene({ scene_identifier: 'sc1', darkness: 0.5 });
+      expect(scene.update).toHaveBeenLastCalledWith({ environment: { darknessLevel: 0.5 } });
+    });
+  });
 });

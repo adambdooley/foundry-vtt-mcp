@@ -20,6 +20,12 @@ const MAX_WALL_SEGMENTS = 1000;
 const MAX_LIGHTS = 200;
 const MAX_DRAWINGS = 200;
 const MAX_TILES = 100;
+/**
+ * Largest request add-scene-elements sends. Messages from the server to Foundry over WebRTC
+ * are sent whole and a WebRTC data channel message is capped at 64 KB, so a bigger request
+ * would never arrive. Kept a little below the cap for the query envelope.
+ */
+const MAX_PAYLOAD_BYTES = 60_000;
 const DRAWING_SHAPES = ['rectangle', 'ellipse', 'polygon', 'text'] as const;
 
 /** Foundry stores colours as #rrggbb; names like "orange" are rejected by Foundry. */
@@ -147,7 +153,8 @@ const sceneSettingsProperties = {
   background_image: {
     type: ['string', 'null'],
     description:
-      'Background image path relative to the Foundry Data folder, e.g. "maps/swamp/river.jpg". ' +
+      'Background image path relative to the Foundry Data folder, e.g. "maps/swamp/river.jpg" ' +
+      '(images from other websites are refused). ' +
       'On create, width and height default to the image size. null removes the background (update only).',
   },
   width: {
@@ -160,7 +167,10 @@ const sceneSettingsProperties = {
   },
   padding: {
     type: 'number',
-    description: 'Padding around the scene as a fraction of its size, 0 to 0.5',
+    description:
+      'Padding around the scene as a fraction of its size, 0 to 0.5. When width, height, padding or ' +
+      'grid_size change on a scene with a map image, tokens, walls, lights, drawings and tiles are ' +
+      "moved (and scaled) to stay on the same spot of the map, as in Foundry's scene settings.",
   },
   background_color: { type: 'string', description: 'Background colour, e.g. "#000000"' },
   background_offset_x: {
@@ -205,7 +215,8 @@ const COORDINATE_HELP =
   'With units "grid" (the default), coordinates are measured in grid spaces from the top-left corner ' +
   'of the map: [0, 0] is the top-left corner, [3, 2] is the grid intersection 3 spaces right and 2 down, ' +
   'and 3.5 is the middle of the 4th column. Fractions are allowed. With units "pixels", coordinates are ' +
-  'pixels from the top-left corner of the map image (padding is added automatically).';
+  'pixels from the top-left corner of the map image (padding is added automatically). On hex grids ' +
+  'use units "pixels": grid coordinates are refused there.';
 
 const ADD_WALLS_HELP =
   'Add walls and doors to a scene. Each wall is a polyline: a list of points joined by straight segments ' +
@@ -343,9 +354,11 @@ export class SceneTools {
         description:
           'Add walls and doors, light sources, drawings and tiles (images such as a barricade, a cart or a ' +
           'bridge drawn over the map) to a scene in one call; pass any of walls, lights, drawings and tiles. ' +
-          'With clear_existing, the existing elements of each kind passed are replaced: the new ' +
-          'ones are created first and the old ones deleted only when all were created, so a failed call ' +
-          `leaves the scene unchanged. ${COORDINATE_HELP} Drawing and tile sizes use the same units.`,
+          'With clear_existing, ALL existing elements of each kind passed are replaced, including ones ' +
+          "placed by hand or by other modules (e.g. Monk's Active Tiles): the new ones are created first " +
+          'and the old ones deleted only when all were created, so a call that fails while creating ' +
+          `leaves the scene unchanged. ${COORDINATE_HELP} Drawing and tile sizes use the same units. ` +
+          'A very large call is refused: split it into several.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -359,7 +372,9 @@ export class SceneTools {
             clear_existing: {
               type: 'boolean',
               description:
-                'Replace the existing walls, lights, drawings or tiles: only the kinds passed in this call (default: false)',
+                'Delete ALL existing walls, lights, drawings or tiles of the kinds passed in this call ' +
+                '(not only ones this tool added) and keep only the new ones. Ask the GM first unless ' +
+                'they asked for the scene to be replaced (default: false)',
               default: false,
             },
             walls: {
@@ -468,7 +483,8 @@ export class SceneTools {
                 properties: {
                   image: {
                     type: 'string',
-                    description: 'Image path relative to the Foundry Data folder',
+                    description:
+                      'Image path relative to the Foundry Data folder (images from other websites are refused)',
                   },
                   x: { type: 'number', description: 'Left edge' },
                   y: { type: 'number', description: 'Top edge' },
@@ -574,7 +590,16 @@ export class SceneTools {
       segments,
       lights: parsed.lights?.length ?? 0,
       drawings: parsed.drawings?.length ?? 0,
+      tiles: parsed.tiles?.length ?? 0,
     });
+    const bytes = Buffer.byteLength(JSON.stringify(parsed), 'utf8');
+    if (bytes > MAX_PAYLOAD_BYTES) {
+      throw new Error(
+        `This call is too large to send to Foundry (${Math.ceil(bytes / 1024)} KB, at most ` +
+          `${Math.floor(MAX_PAYLOAD_BYTES / 1024)} KB): split the elements into several calls ` +
+          '(without clear_existing after the first)'
+      );
+    }
     return this.forward('add-scene-elements', parsed, 'add scene elements');
   }
 
