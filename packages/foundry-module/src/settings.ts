@@ -497,8 +497,8 @@ export class ModuleSettings {
     }
 
     const port = this.getSetting('serverPort');
-    if (!port || typeof port !== 'number' || port < 1024 || port > 65535) {
-      errors.push('Server port must be between 1024 and 65535');
+    if (!port || typeof port !== 'number' || port < 1 || port > 65535) {
+      errors.push('Server port must be between 1 and 65535');
     }
 
     const maxActors = this.getSetting('maxActorsPerRequest');
