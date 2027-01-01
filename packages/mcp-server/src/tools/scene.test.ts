@@ -420,3 +420,29 @@ describe('add-scene-elements: tiles', () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
+
+describe('add-scene-elements: request size', () => {
+  it('refuses a call too large to send to Foundry in one message', async () => {
+    const { tools, query } = makeTools();
+    // 900 separate two-point walls with long fractions: under the segment cap, over 60 KB.
+    const walls = Array.from({ length: 900 }, (_, i) => ({
+      points: [
+        [i / 7, i / 11],
+        [i / 7 + 1.123456789, i / 11 + 1.987654321],
+      ],
+    }));
+
+    await expect(tools.handleAddSceneElements({ scene_identifier: 'sc1', walls })).rejects.toThrow(
+      /too large to send to Foundry.*split the elements into several calls/
+    );
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('warns that clear_existing replaces every element of a kind', () => {
+    const def = definition('add-scene-elements');
+    expect(def.description).toMatch(/ALL existing elements/);
+    expect((def.inputSchema.properties as any).clear_existing.description).toMatch(
+      /not only ones this tool added/
+    );
+  });
+});
