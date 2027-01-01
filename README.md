@@ -1,6 +1,6 @@
 # Foundry VTT MCP Bridge
 
-Connect Foundry VTT to Claude Desktop for AI-powered campaign management through the Model Context Protocol (MCP). It currently supports Dungeons and Dragons Fifth Edition, Pathfinder Second Edition, Das Schwarze Augen Fifth Edition, Cosmere RPG System, Warhammer Fantasy Roleplay 4th Edition, & Mongoose Traveller 2nd Edition. The majority of MCP tools are system agnostic or have features that are aware of the system it is working with, excluding some DSA 5 specific tools.
+Connect Foundry VTT to Claude Desktop for AI-powered campaign management through the Model Context Protocol (MCP). It currently supports Dungeons and Dragons Fifth Edition, Pathfinder Second Edition, Das Schwarze Augen Fifth Edition, Cosmere RPG System, Warhammer Fantasy Roleplay 4th Edition, Mongoose Traveller 2nd Edition, & Starfinder Second Edition. The majority of MCP tools are system agnostic or have features that are aware of the system it is working with, excluding some DSA 5 specific tools.
 
 ## Overview
 
@@ -115,13 +115,12 @@ Once connected, ask Claude Desktop:
 
 ## Features
 
-- **52 MCP Tools** that allow Claude to interact with Foundry
+- **53 MCP Tools** that allow Claude to interact with Foundry
 - **D&D 5e NPC Creation Suite**: Build complete NPCs from prompts — stat block, attacks, saves, auras, and spellcasting
 - **Mongoose Traveller 2e (mgt2e) Support**: Full actor lifecycle — create/update/delete travellers, NPCs, creatures, and spacecraft with skill shorthand normalisation; creature compendium index with characteristic DMs; weapon-trait enum reference
 - **WFRP4e Support**: Character reading plus editing — update characteristics, wounds, skills and careers, and add or remove items on existing actors
 - **Scene Setup**: build a battle scene from a map image — background, size and grid, token vision, darkness and lighting — then add walls, doors, light sources, drawings and tiles by grid coordinates, without opening the scene config
-- **Starfinder 2e Character Builder**: Build a player character from a JSON build plan — ancestry, heritage, background, class, boosts, skills, feats, spells and equipment from the sf2e compendiums, with the questions on the sheet answered from the plan instead of dialogs; the plan is checked completely before anything changes, a failed rebuild puts the character back as it was, and a GM-only copy of a character being rebuilt is kept in the "sf2e builder backups" folder until the build is done
-- **Starfinder 2e Character Export**: Turn an existing character into a JSON build plan for the character builder, read-only, to back up, move or share it; the plan rebuilds the character it states, and whatever it cannot carry (portrait, effects, edited items, loaded ammunition, current resource pools, homebrew) is listed as a warning
+- **Starfinder 2e Characters**: Build a player character from a JSON build plan — ancestry, heritage, background, class, boosts, skills, feats, spells and equipment from the sf2e compendiums, with the plan checked completely before anything changes and the character restored if a build fails — or export an existing character as a plan (read-only) to back it up, move or share it
 - **Generic Actor CRUD**: `manage-actors` creates, updates, and deletes actors of any type on any system; also updates and deletes embedded items
 - **Character Management**: Access stats, abilities, inventory, and detailed entity information
 - **Token Manipulation**: Move, update, delete tokens and manage status conditions
@@ -190,8 +189,7 @@ Once connected, ask Claude Desktop:
 - **50** wfrp4e-add-items (WFRP4e Only)
 - **51** manage-scene (create / update a scene: background, size, grid, vision, lighting)
 - **52** add-scene-elements (walls, doors and secret doors, light sources, drawings and labels, tiles)
-- **53** sf2e-build-character (Starfinder 2e Only)
-- **54** sf2e-export-character (Starfinder 2e Only, read-only)
+- **53** sf2e-character (build a character from a JSON plan / export one as a plan — Starfinder 2e Only)
 
 ## Settings
 

@@ -519,18 +519,3 @@ describe('sf2e-build-character forwarding', () => {
     );
   });
 });
-
-describe('sf2e-build-character description', () => {
-  it('its example plan is a valid plan, and the help stays short', () => {
-    const { tools } = makeTools();
-    const [definition] = tools.getToolDefinitions();
-    const example = /skills shortened\): (\{.*\})\. Example plans for every class/.exec(
-      definition.description
-    );
-    expect(example).not.toBeNull();
-    const parsed = sf2eBuildPlanSchema.safeParse(JSON.parse(example![1]));
-    expect(parsed.success ? [] : parsed.error.issues).toEqual([]);
-    // Sent with every tools/list.
-    expect(definition.description.length).toBeLessThan(3500);
-  });
-});

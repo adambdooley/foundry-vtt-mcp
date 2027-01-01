@@ -463,7 +463,7 @@ describe('answers, key attribute and boosts', () => {
       expect.stringMatching(/free boost .* has no pick/)
     );
     expect(result.warnings).toContainEqual(
-      expect.stringMatching(/^sf2e-build-character would refuse this plan as it is: 1 problem/)
+      expect.stringMatching(/^sf2e-character build would refuse this plan as it is: 1 problem/)
     );
   });
 });
@@ -1063,7 +1063,7 @@ describe('what sf2e 1.7.2 stores', () => {
     );
     expect(result.warnings).toContainEqual(
       expect.stringMatching(
-        /^sf2e-build-character would refuse this plan as it is: \d+ problem\(s\).*Fix them on the character or in the plan before rebuilding: .*feats "fearless" and "fleet"/
+        /^sf2e-character build would refuse this plan as it is: \d+ problem\(s\).*Fix them on the character or in the plan before rebuilding: .*feats "fearless" and "fleet"/
       )
     );
   });

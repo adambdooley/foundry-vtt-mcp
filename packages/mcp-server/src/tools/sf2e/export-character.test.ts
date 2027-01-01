@@ -4,13 +4,14 @@
  */
 
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { sf2eBuildPlanSchema } from './build-character.js';
 import {
   SF2E_EXPORT_TIMEOUT_MS,
+  SF2E_PLAN_FOLDER,
   Sf2eExportCharacterTools,
   isSf2ePlanFile,
 } from './export-character.js';
@@ -24,10 +25,14 @@ async function fixture(name: string): Promise<any> {
   return JSON.parse(await readFile(path.join(FIXTURES, `sf2e-plan-${name}.json`), 'utf8'));
 }
 
-function makeTools(answer: (data: any) => unknown) {
+function makeTools(answer: (data: any) => unknown, planFolder?: string) {
   const query = vi.fn(async (_method: string, data: any) => answer(data));
   const logger: any = { info: vi.fn(), error: vi.fn(), warn: vi.fn(), child: () => logger };
-  const tools = new Sf2eExportCharacterTools({ foundryClient: { query } as any, logger });
+  const tools = new Sf2eExportCharacterTools({
+    foundryClient: { query } as any,
+    logger,
+    planFolder: planFolder ?? dir,
+  });
   return { tools, query };
 }
 
@@ -40,17 +45,6 @@ afterAll(async () => {
 });
 
 describe('sf2e-export-character', () => {
-  it('is described as read-only and as a plan for sf2e-build-character', () => {
-    const [tool] = makeTools(() => ({})).tools.getToolDefinitions();
-    expect(tool.name).toBe('sf2e-export-character');
-    expect(tool.description).toMatch(/Read-only/);
-    expect(tool.description).toMatch(/Changes nothing/);
-    expect(tool.description).toMatch(/build plan for sf2e-build-character/);
-    expect(tool.description).not.toMatch(/same character/);
-    expect(tool.description).toMatch(/whatever the plan cannot carry is listed in warnings/);
-    expect(tool.inputSchema.required).toEqual(['actor']);
-  });
-
   it('asks the module for the actor and returns its plan, warnings and check', async () => {
     const plan = await fixture('operative');
     const { tools, query } = makeTools(() => ({
@@ -78,9 +72,20 @@ describe('sf2e-export-character', () => {
     await expect(tools.handleExportCharacter({ actor: 'X', jsonPayload: {} })).rejects.toThrow(
       'Invalid arguments'
     );
+    for (const fileName of [
+      'plan.txt',
+      '../plan.json',
+      'sub/plan.json',
+      '/tmp/plan.json',
+      '.plan.json',
+    ]) {
+      await expect(tools.handleExportCharacter({ actor: 'X', fileName })).rejects.toThrow(
+        'fileName must be a plain file name ending in .json'
+      );
+    }
     await expect(
-      tools.handleExportCharacter({ actor: 'X', filePath: path.join(dir, 'plan.txt') })
-    ).rejects.toThrow('The plan file must be a .json file');
+      tools.handleExportCharacter({ actor: 'X', filePath: path.join(dir, 'plan.json') })
+    ).rejects.toThrow('Invalid arguments');
     expect(query).not.toHaveBeenCalled();
   });
 
@@ -98,7 +103,7 @@ describe('sf2e-export-character', () => {
       check: { ok: true, problems: [], notes: ['a note'] },
     }));
     const file = path.join(dir, 'invalid.json');
-    const result = await tools.handleExportCharacter({ actor: 'S', filePath: file });
+    const result = await tools.handleExportCharacter({ actor: 'S', fileName: 'invalid.json' });
     expect(result.plan).toEqual(plan);
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(plan);
     expect(result.check.ok).toBe(false);
@@ -109,7 +114,7 @@ describe('sf2e-export-character', () => {
     ]);
     expect(result.warnings[0]).toBe('Effect Inspired is not in the plan');
     expect(result.warnings[1]).toMatch(
-      /^sf2e-build-character would refuse this plan as it is, because it does not fit the plan format.*level: .*customItems: /
+      /^sf2e-character build would refuse this plan as it is, because it does not fit the plan format.*level: .*customItems: /
     );
 
     // The builder's own problems are kept after the schema's.
@@ -154,8 +159,11 @@ describe('sf2e-export-character', () => {
       warnings: [],
     }));
     const file = path.join(dir, 'mystic.JSON');
-    const result = await tools.handleExportCharacter({ actor: 'Test Mystic', filePath: file });
-    expect(result.file).toBe(path.resolve(file));
+    const result = await tools.handleExportCharacter({
+      actor: 'Test Mystic',
+      fileName: 'mystic.JSON',
+    });
+    expect(result.file).toBe(file);
     const written = JSON.parse(await readFile(file, 'utf8'));
     expect(written).toEqual(result.plan);
     expect(sf2eBuildPlanSchema.parse(written)).toEqual(sf2eBuildPlanSchema.parse(plan));
@@ -170,13 +178,13 @@ describe('sf2e-export-character', () => {
     }));
     const file = path.join(dir, 'existing.json');
     await writeFile(file, JSON.stringify({ ...plan, name: 'Old Envoy' }), 'utf8');
-    await expect(tools.handleExportCharacter({ actor: 'E', filePath: file })).rejects.toThrow(
-      `${path.resolve(file)} already exists; pass overwrite: true to replace it`
-    );
+    await expect(
+      tools.handleExportCharacter({ actor: 'E', fileName: 'existing.json' })
+    ).rejects.toThrow(`${file} already exists; pass overwrite: true to replace it`);
     expect(JSON.parse(await readFile(file, 'utf8')).name).toBe('Old Envoy');
     expect(query).not.toHaveBeenCalled();
 
-    await tools.handleExportCharacter({ actor: 'E', filePath: file, overwrite: true });
+    await tools.handleExportCharacter({ actor: 'E', fileName: 'existing.json', overwrite: true });
     expect(JSON.parse(await readFile(file, 'utf8')).name).toBe('Test Envoy');
   });
 
@@ -191,7 +199,7 @@ describe('sf2e-export-character', () => {
       const file = path.join(dir, name);
       await writeFile(file, content, 'utf8');
       await expect(
-        tools.handleExportCharacter({ actor: 'E', filePath: file, overwrite: true })
+        tools.handleExportCharacter({ actor: 'E', fileName: name, overwrite: true })
       ).rejects.toThrow(
         `${file} does not hold an sf2e build plan, so it is not replaced even with overwrite`
       );
@@ -207,40 +215,17 @@ describe('sf2e-export-character', () => {
     const link = path.join(dir, 'link.json');
     await symlink(target, link);
     await expect(
-      tools.handleExportCharacter({ actor: 'E', filePath: link, overwrite: true })
+      tools.handleExportCharacter({ actor: 'E', fileName: 'link.json', overwrite: true })
     ).rejects.toThrow('is not a plain file (a link or a folder)');
     const folder = path.join(dir, 'folder.json');
     await mkdir(folder);
     await expect(
-      tools.handleExportCharacter({ actor: 'E', filePath: folder, overwrite: true })
+      tools.handleExportCharacter({ actor: 'E', fileName: 'folder.json', overwrite: true })
     ).rejects.toThrow('is not a plain file (a link or a folder)');
   });
 
-  it('takes only an absolute path, with ~ as the home folder', async () => {
-    const plan = await fixture('envoy');
-    const { tools, query } = makeTools(() => ({
-      actor: { id: 'a1', name: plan.name },
-      plan,
-      warnings: [],
-    }));
-    for (const relative of ['plan.json', './plan.json', '../plan.json', '~other/plan.json']) {
-      await expect(tools.handleExportCharacter({ actor: 'E', filePath: relative })).rejects.toThrow(
-        `filePath must be an absolute path (or start with ~ for the home folder): ${relative}`
-      );
-    }
-    expect(query).not.toHaveBeenCalled();
-
-    const home = process.env.HOME;
-    process.env.HOME = dir;
-    try {
-      const result = await tools.handleExportCharacter({ actor: 'E', filePath: '~/home.json' });
-      expect(result.file).toBe(path.join(dir, 'home.json'));
-      expect(JSON.parse(await readFile(path.join(dir, 'home.json'), 'utf8')).name).toBe(
-        'Test Envoy'
-      );
-    } finally {
-      process.env.HOME = home;
-    }
+  it('writes into the plans folder by default', () => {
+    expect(SF2E_PLAN_FOLDER).toBe(path.join(homedir(), 'Documents', 'Foundry MCP', 'sf2e-plans'));
   });
 
   it('knows a plan file from other JSON', async () => {
@@ -255,32 +240,31 @@ describe('sf2e-export-character', () => {
 
   it('creates missing folders, and still does not replace a file there', async () => {
     const plan = await fixture('envoy');
-    const { tools } = makeTools(() => ({
-      actor: { id: 'a1', name: plan.name },
-      plan,
-      warnings: [],
-    }));
-    const file = path.join(dir, 'new', 'nested', 'envoy.json');
-    const result = await tools.handleExportCharacter({ actor: 'E', filePath: file });
-    expect(result.file).toBe(path.resolve(file));
-    expect(JSON.parse(await readFile(file, 'utf8')).name).toBe('Test Envoy');
-    await expect(tools.handleExportCharacter({ actor: 'E', filePath: file })).rejects.toThrow(
-      'already exists; pass overwrite: true'
+    const folder = path.join(dir, 'new', 'nested');
+    const { tools: nested } = makeTools(
+      () => ({ actor: { id: 'a1', name: plan.name }, plan, warnings: [] }),
+      folder
     );
+    const file = path.join(folder, 'envoy.json');
+    const result = await nested.handleExportCharacter({ actor: 'E', fileName: 'envoy.json' });
+    expect(result.file).toBe(file);
+    expect(JSON.parse(await readFile(file, 'utf8')).name).toBe('Test Envoy');
+    await expect(
+      nested.handleExportCharacter({ actor: 'E', fileName: 'envoy.json' })
+    ).rejects.toThrow('already exists; pass overwrite: true');
   });
 
   it('reports a file that cannot be written', async () => {
     const plan = await fixture('envoy');
-    const { tools } = makeTools(() => ({
-      actor: { id: 'a1', name: plan.name },
-      plan,
-      warnings: [],
-    }));
-    // A folder cannot be created under a file.
+    // The plans folder cannot be created under a file.
     const blocker = path.join(dir, 'blocker.json');
     await writeFile(blocker, '{}', 'utf8');
+    const { tools: blocked } = makeTools(
+      () => ({ actor: { id: 'a1', name: plan.name }, plan, warnings: [] }),
+      blocker
+    );
     await expect(
-      tools.handleExportCharacter({ actor: 'E', filePath: path.join(blocker, 'plan.json') })
-    ).rejects.toThrow(/^Could not write .*plan\.json/);
+      blocked.handleExportCharacter({ actor: 'E', fileName: 'plan.json' })
+    ).rejects.toThrow(/^Could not (write|check) .*plan\.json/);
   });
 });

@@ -170,7 +170,7 @@ const buildSchema = z
     message: 'Pass the plan as either jsonPayload or filePath',
   });
 
-const PLAN_HELP =
+export const PLAN_HELP =
   'Plan (JSON; slugs are exact compendium slugs; unknown fields are refused): { name, level, ' +
   'ancestry, heritage, background, class, keyAttribute (only if the class offers a choice), ' +
   'choices: { <slug of the item that asks>: { <flag>: <item slug | list value> } } (dry_run ' +
@@ -231,68 +231,6 @@ export class Sf2eBuildCharacterTools {
   constructor({ foundryClient, logger }: Sf2eBuildCharacterToolsOptions) {
     this.foundryClient = foundryClient;
     this.logger = logger.child({ component: 'Sf2eBuildCharacterTools' });
-  }
-
-  getToolDefinitions() {
-    return [
-      {
-        name: 'sf2e-build-character',
-        description:
-          '[Starfinder 2e only] Build a player character from a JSON build plan: ancestry, ' +
-          'heritage, background, class, the answers to every question those and the feats ask, ' +
-          'attribute boosts, skills, feats, spells and equipment, all from the sf2e compendiums, ' +
-          'with the answers given to the system instead of choice dialogs. Fills an existing character that has no items (actor), rebuilds ' +
-          'one from scratch (replace), or creates a new one. The plan is checked completely ' +
-          'before anything is changed; if the build still fails part way, a new actor is ' +
-          'deleted again and a rebuilt one is restored as it was. Before an existing actor is ' +
-          'changed, a GM-only copy of it is saved in the actor folder "sf2e builder backups" and ' +
-          'deleted when the build is done; if the restore fails, the copy is kept and the error ' +
-          'names it. Returns what was matched, ' +
-          'problems (why a plan is refused), questions the plan leaves open (needsManualChoice), ' +
-          "notes, and the actor's computed AC, HP, saves, Perception, skills and spell DCs to " +
-          'compare with the source. Use dry_run first: it runs the same checks and changes ' +
-          `nothing. ${PLAN_HELP}`,
-        inputSchema: {
-          type: 'object',
-          properties: {
-            jsonPayload: {
-              oneOf: [{ type: 'string' }, { type: 'object' }],
-              description: 'The build plan as a JSON object or string. Or use filePath.',
-            },
-            filePath: {
-              type: 'string',
-              description:
-                'Path to a .json file with the build plan, readable by the MCP server process. Or use jsonPayload.',
-            },
-            actor: {
-              type: 'string',
-              description:
-                'Existing character actor to fill or rebuild (exact name or ID). It is renamed to ' +
-                "the plan's name. Omit to create a new actor.",
-            },
-            replace: {
-              type: 'boolean',
-              description:
-                "Clear the existing actor's items and rebuild it from the plan alone (skills, boosts, " +
-                "XP and current values the plan leaves out go back to a fresh character's). Needed " +
-                'when it already has any items. If the build fails, the actor is restored. Default false.',
-              default: false,
-            },
-            dry_run: {
-              type: 'boolean',
-              description:
-                'Run every check a real build runs and report matches, problems and open ' +
-                'questions; change nothing. Default false.',
-              default: false,
-            },
-            folder: {
-              type: 'string',
-              description: 'Folder name for a newly created actor (created if absent).',
-            },
-          },
-        },
-      },
-    ];
   }
 
   async handleBuildCharacter(args: any): Promise<any> {
