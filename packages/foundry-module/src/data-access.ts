@@ -26,6 +26,9 @@ const SCENE_GRID_TYPE_KEYS: Record<string, string> = {
   'hex-odd-columns': 'HEXODDQ',
   'hex-even-columns': 'HEXEVENQ',
 };
+
+/** How long a scene image may take to load; below the server's 10 s query timeout. */
+const IMAGE_LOAD_TIMEOUT_MS = 8000;
 // Local type definitions to avoid shared package import issues
 /** Scene element inputs for addSceneElements (validated by the MCP server). */
 interface SceneWallInput {
@@ -8020,19 +8023,26 @@ export class FoundryDataAccess {
   // ===== SCENE MUSIC BINDINGS =====
 
   /**
-   * Find a scene by id or exact name (case-insensitive). Shared by the
-   * scene music methods; mirrors the switchScene lookup.
+   * Find a scene by id or exact name (case-insensitive). Shared by the scene
+   * music and scene setup methods. A name that more than one scene has is
+   * refused rather than guessed, so a write never lands on the wrong scene.
    */
   private findSceneByIdentifier(identifier: string): any {
     const scenes = game.scenes?.contents || [];
-    const target = scenes.find(
-      (scene: any) =>
-        scene.id === identifier || scene.name.toLowerCase() === identifier.toLowerCase()
-    );
-    if (!target) {
+    const byId = scenes.find((scene: any) => scene.id === identifier);
+    if (byId) return byId;
+    const lowered = identifier.toLowerCase();
+    const byName = scenes.filter((scene: any) => (scene.name || '').toLowerCase() === lowered);
+    if (byName.length > 1) {
+      const ids = byName.map((scene: any) => scene.id).join(', ');
+      throw new Error(
+        `${byName.length} scenes are named "${identifier}"; use the scene ID instead (${ids})`
+      );
+    }
+    if (!byName.length) {
       throw new Error(`Scene not found: "${identifier}"`);
     }
-    return target;
+    return byName[0];
   }
 
   /**
@@ -8181,6 +8191,45 @@ export class FoundryDataAccess {
   }
 
   /**
+   * Refuse image paths that point outside the world's own file storage.
+   *
+   * Every player's browser fetches a visible tile or background, so an image on someone
+   * else's server would tell that server each player's IP address (a tracking pixel, which a
+   * prompt injection could ask for). Paths relative to the Data folder are fine, and so are
+   * full URLs on this Foundry server, the configured S3 storage or The Forge's asset host.
+   */
+  private assertWorldImagePath(src: string, label: string): void {
+    const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(src);
+    if (!hasScheme && !src.startsWith('//') && !src.startsWith('\\\\')) return;
+
+    let url: URL | null = null;
+    try {
+      url = new URL(src, window.location.href);
+    } catch {
+      url = null;
+    }
+    const web = url?.protocol === 'https:' || url?.protocol === 'http:';
+    const sameOrigin = !!url && url.origin === window.location.origin;
+    const forge = !!url && url.protocol === 'https:' && /(^|\.)forge-vtt\.com$/i.test(url.hostname);
+    let s3 = false;
+    if (web) {
+      const picker =
+        (globalThis as any).foundry?.applications?.apps?.FilePicker ??
+        (globalThis as any).FilePicker;
+      const match = picker?.matchS3URL?.(src);
+      const buckets: string[] | undefined = (game as any).data?.files?.s3?.buckets;
+      s3 = !!match && (!buckets?.length || buckets.includes(match.groups?.bucket));
+    }
+    if (web && (sameOrigin || forge || s3)) return;
+
+    throw new Error(
+      `The ${label} "${src}" is not in this world's file storage. Use a path relative to the ` +
+        'Foundry Data folder, e.g. "maps/forest.jpg" (images from other websites are refused ' +
+        "because every player's browser would load them)."
+    );
+  }
+
+  /**
    * Load an image the way the browser will and return its natural size.
    * Also confirms the path exists before a scene is pointed at it.
    */
@@ -8188,26 +8237,51 @@ export class FoundryDataAccess {
     src: string,
     label = 'background image'
   ): Promise<{ width: number; height: number }> {
+    this.assertWorldImagePath(src, label);
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (error: Error | null, size?: { width: number; height: number }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (error) reject(error);
+        else resolve(size as { width: number; height: number });
+      };
       const fail = () =>
-        reject(
+        finish(
           new Error(
             `Could not load ${label} "${src}". Use a path relative to the Foundry Data folder, e.g. "maps/forest.jpg".`
           )
         );
+      // Stay inside the bridge query's own time limit, so the caller gets this message.
+      const timer = setTimeout(
+        () =>
+          finish(
+            new Error(
+              `Timed out loading ${label} "${src}" after ${IMAGE_LOAD_TIMEOUT_MS / 1000} seconds.`
+            )
+          ),
+        IMAGE_LOAD_TIMEOUT_MS
+      );
       // Animated maps (.webm, .mp4) are videos: an <img> can't load them.
       if (/\.(webm|mp4|m4v|ogv|ogg)(\?.*)?$/i.test(src)) {
         const video = document.createElement('video');
         video.preload = 'metadata';
         video.muted = true;
-        video.onloadedmetadata = () =>
-          resolve({ width: video.videoWidth, height: video.videoHeight });
+        video.onloadedmetadata = () => {
+          // An audio-only file (e.g. .ogg) loads but has no picture.
+          if (!video.videoWidth || !video.videoHeight) {
+            finish(new Error(`The ${label} "${src}" has no video track`));
+            return;
+          }
+          finish(null, { width: video.videoWidth, height: video.videoHeight });
+        };
         video.onerror = fail;
         video.src = src;
         return;
       }
       const img = new Image();
-      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      img.onload = () => finish(null, { width: img.naturalWidth, height: img.naturalHeight });
       img.onerror = fail;
       img.src = src;
     });
@@ -8304,15 +8378,32 @@ export class FoundryDataAccess {
     };
   }
 
-  private async findOrCreateSceneFolder(identifier: string): Promise<any> {
+  private async findOrCreateSceneFolder(
+    identifier: string
+  ): Promise<{ folder: any; created: boolean }> {
     const folders = ((game as any).folders?.contents || []).filter((f: any) => f.type === 'Scene');
     const existing =
       folders.find((f: any) => f.id === identifier) ||
       folders.find((f: any) => (f.name || '').toLowerCase() === identifier.toLowerCase());
-    if (existing) return existing;
+    if (existing) return { folder: existing, created: false };
     const created = await (globalThis as any).Folder.create({ name: identifier, type: 'Scene' });
     if (!created) throw new Error(`Could not create scene folder "${identifier}"`);
-    return created;
+    return { folder: created, created: true };
+  }
+
+  /**
+   * Give a v14 scene the navigation thumbnail that Scene#_preCreate makes on v13. On v14 the
+   * background goes onto the Level after the scene exists, so core never sees it. A missing
+   * thumbnail is cosmetic: failures (no canvas, no upload permission) are ignored.
+   */
+  private async refreshSceneThumbnail(scene: any): Promise<void> {
+    try {
+      if (typeof scene.createThumbnail !== 'function') return;
+      const thumb = await scene.createThumbnail();
+      if (thumb?.thumb) await scene.update({ thumb: thumb.thumb });
+    } catch (error) {
+      console.warn(`[${MODULE_ID}] Could not create a thumbnail for scene "${scene.name}"`, error);
+    }
   }
 
   /**
@@ -8323,6 +8414,10 @@ export class FoundryDataAccess {
     this.validateFoundryState();
     this.requireSceneWritePermission('modifyScene', 'createScene', options);
 
+    // Undone if a later step fails, so a failed create leaves nothing behind.
+    let newFolder: any = null;
+    let scene: any = null;
+    let activating = false;
     try {
       const { data, background } = this.buildSceneSettings(options);
       data.name = options.name;
@@ -8358,26 +8453,55 @@ export class FoundryDataAccess {
       }
 
       if (options.folder) {
-        data.folder = (await this.findOrCreateSceneFolder(options.folder)).id;
+        const { folder, created } = await this.findOrCreateSceneFolder(options.folder);
+        if (created) newFolder = folder;
+        data.folder = folder.id;
       }
 
-      const scene = await (globalThis as any).Scene.create(data);
+      scene = await (globalThis as any).Scene.create(data);
       if (!scene) throw new Error('Foundry did not create the scene');
 
       if (Object.keys(levelBackground).length) {
         const level = scene.firstLevel;
         if (!level) throw new Error('Scene was created without a Level to hold the background');
         await level.update({ background: levelBackground });
+        if (levelBackground.src) await this.refreshSceneThumbnail(scene);
       }
 
-      if (options.activate) await scene.activate();
+      if (options.activate) {
+        activating = true;
+        await scene.activate();
+      }
 
       this.auditLog('createScene', options, 'success');
       return { success: true, ...this.describeSceneLayout(scene) };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
+      const leftovers: string[] = [];
+      if (scene && !activating) {
+        // Never delete a scene that may already be showing to players.
+        try {
+          await scene.delete();
+        } catch {
+          leftovers.push(`scene "${scene.name}"`);
+        }
+      } else if (scene) {
+        leftovers.push(`scene "${scene.name}"`);
+      }
+      if (newFolder && !leftovers.length) {
+        try {
+          await newFolder.delete();
+        } catch {
+          leftovers.push(`folder "${newFolder.name}"`);
+        }
+      }
+      const cleanup = leftovers.length
+        ? ` The ${leftovers.join(' and ')} created by this call were left in place; check them.`
+        : scene || newFolder
+          ? ' What this call created was removed again.'
+          : '';
       this.auditLog('createScene', options, 'failure', message);
-      throw new Error(`Failed to create scene: ${message}`);
+      throw new Error(`Failed to create scene: ${message}.${cleanup}`);
     }
   }
 
@@ -8418,16 +8542,50 @@ export class FoundryDataAccess {
         throw new Error('Nothing to update: pass at least one scene setting');
       }
 
-      if (Object.keys(data).length) await scene.update(data);
-      if (level && Object.keys(levelUpdate).length) await level.update(levelUpdate);
+      // Like the Scene Configuration sheet: when a scene with a map image changes size,
+      // padding or grid size, Foundry moves and scales its tokens, walls, lights, drawings
+      // and tiles so they stay on the same spot of the map.
+      const resized = ['width', 'height', 'padding'].some(key => key in data) || !!data.grid?.size;
+      const hasMap = !!(this.getSceneBackgroundSrc(scene) || background.src);
+      const reposition = resized && hasMap;
+
+      if (Object.keys(data).length) {
+        if (reposition) await scene.update(data, { autoReposition: true });
+        else await scene.update(data);
+      }
+      if (level && Object.keys(levelUpdate).length) {
+        try {
+          await level.update(levelUpdate);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : 'Unknown error';
+          throw new Error(
+            Object.keys(data).length
+              ? `the scene settings were saved, but the background was not: ${reason}`
+              : reason
+          );
+        }
+        if (levelUpdate.background?.src) await this.refreshSceneThumbnail(scene);
+      }
 
       this.auditLog('updateScene', options, 'success');
-      return { success: true, ...this.describeSceneLayout(scene) };
+      return {
+        success: true,
+        ...this.describeSceneLayout(scene),
+        ...(reposition ? { elementsRepositioned: true } : {}),
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       this.auditLog('updateScene', options, 'failure', message);
       throw new Error(`Failed to update scene: ${message}`);
     }
+  }
+
+  /** True when the scene uses one of the four hex grid types. */
+  private sceneHasHexGrid(scene: any): boolean {
+    const type = scene.grid?.type ?? scene._source?.grid?.type;
+    const types = (CONST as any).GRID_TYPES;
+    if (type === undefined || types?.SQUARE === undefined) return false;
+    return type !== types.SQUARE && type !== types.GRIDLESS;
   }
 
   /**
@@ -8437,6 +8595,12 @@ export class FoundryDataAccess {
   private toCanvasPoint(scene: any, units: 'grid' | 'pixels', point: number[]): [number, number] {
     const d = scene.dimensions;
     if (!d) throw new Error('Scene dimensions are not available');
+    if (units === 'grid' && this.sceneHasHexGrid(scene)) {
+      throw new Error(
+        'This scene has a hex grid, where grid coordinates are ambiguous: use units "pixels" ' +
+          '(pixels from the top-left corner of the map image)'
+      );
+    }
     const [x, y] = point as [number, number];
     const scale = units === 'pixels' ? 1 : d.size;
     const px = Math.round(d.sceneX + x * scale);
@@ -8664,6 +8828,7 @@ export class FoundryDataAccess {
     }
 
     const created: Array<{ type: string; ids: string[] }> = [];
+    let committed = false;
     let scene: any;
     try {
       scene = this.findSceneByIdentifier(options.scene_identifier);
@@ -8739,14 +8904,31 @@ export class FoundryDataAccess {
       }
       if (walls) result.walls.skippedZeroLength = walls.skipped;
 
-      // Every kind was created: now the old elements can go.
+      // Every kind was created: now the old elements can go. From here on the new elements
+      // stay whatever happens, because once some old elements are deleted, removing the new
+      // ones as well would leave that kind with neither.
+      committed = true;
+      const notReplaced: string[] = [];
       for (const kind of kinds) {
         const ids = oldIds[kind.key] ?? [];
         if (ids.length) {
-          await scene.deleteEmbeddedDocuments(kind.type, ids);
-          result[kind.key].deleted = ids.length;
+          try {
+            await scene.deleteEmbeddedDocuments(kind.type, ids);
+            result[kind.key].deleted = ids.length;
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : 'Unknown error';
+            result[kind.key].deleteError = reason;
+            notReplaced.push(kind.key);
+          }
         }
         result[kind.key].total = scene[kind.collection]?.size ?? undefined;
+      }
+      if (notReplaced.length) {
+        result.success = false;
+        result.warning =
+          `The new elements were all added, but the old ${notReplaced.join(' and ')} could not ` +
+          'be deleted, so the scene has both the old and the new ones of that kind. Delete the ' +
+          'old ones by hand in Foundry; do not call add-scene-elements again for them.';
       }
 
       this.auditLog(
@@ -8759,13 +8941,16 @@ export class FoundryDataAccess {
           drawings: options.drawings?.length ?? 0,
           tiles: options.tiles?.length ?? 0,
         },
-        'success'
+        notReplaced.length ? 'failure' : 'success',
+        notReplaced.length ? result.warning : undefined
       );
       return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       let rollback = '';
-      if (created.length && scene) {
+      if (committed) {
+        rollback = ' The new elements were added and kept; check the scene.';
+      } else if (created.length && scene) {
         const failed: string[] = [];
         for (const { type, ids } of created) {
           if (!ids.length) continue;
