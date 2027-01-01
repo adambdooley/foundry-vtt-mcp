@@ -500,12 +500,12 @@ jobs:
           4. Start creating AI-powered campaigns!
 
           ### New in this release
-          - `create-chat-message`: NPCs can speak in-character lines as speech bubbles, chat-log messages or whispers
-          - DSA5: import characters from Dark Aid, Optolith-style or custom JSON exports
-          - PF2e: the condition tools work again, and conditions are applied properly
-          - dnd5e: removing a condition no longer deletes a larger effect that includes it, such as Paralyzed
-          - The creature index now includes compendiums with non-Latin names, and the dnd5e size filter works
-          - The Windows installer now configures Claude Desktop in third-party mode (AWS Bedrock or Google Vertex AI)
+          - Scene setup: `manage-scene` creates or updates a scene from a map image (size, grid, vision, darkness, lighting), and `add-scene-elements` adds walls, doors, lights, drawings and tiles
+          - `manage-actors` place can put tokens at exact positions on any scene, not only the active one, each with its own name, image and visibility
+          - Starfinder 2e: `sf2e-character` builds a character from a JSON plan, or exports an existing character as a plan
+          - Placed tokens now get a real image when the actor uses random (wildcard) token images, and copies of one actor are numbered correctly
+          - The module can connect to the server on a port below 1024, e.g. through a TLS reverse proxy on port 443
+          - `FOUNDRY_BIND_ADDRESS` sets the network interface the MCP server listens on
 
           See the changelog for the full list.
 

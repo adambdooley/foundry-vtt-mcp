@@ -1,8 +1,8 @@
-## Unreleased
+## v0.8.7 (2027-01-01)
 
 ### New Features
 
-- **Scene setup tools** (#137) — build a battle scene from a map image without opening the scene config:
+- **Scene setup tools** (#137, #143) — build a battle scene from a map image without opening the scene config:
   - `manage-scene` with `action: "create"`: background image, size (defaults to the image size), grid type/size/distance/units, grid line colour and opacity, background offset, padding, token vision, darkness and global light, folder. Created inactive unless `activate` is true. The image path is checked before the scene is created; animated maps (.webm/.mp4) work too. `token_vision` must be chosen explicitly (on for battle maps, off for world maps and handouts), since Foundry's default can leave a battle map without vision.
   - `manage-scene` with `action: "update"`: change any of those settings, or the name, on an existing scene; only the fields passed change. When a scene with a map image changes size, padding or grid size, its tokens, walls, lights, drawings and tiles move with the map, as in Foundry's own scene settings.
   - A scene name that more than one scene has is refused with their ids, rather than the first match being changed. This also applies to `update-scene-music`.
@@ -20,7 +20,7 @@
   - Colours must be `#rrggbb` and light animation intensity 1–10; other values are refused before anything is sent to Foundry.
   - Both tools need Allow Write Operations.
 
-- **`manage-actors` place: tokens at exact positions on any scene** (#140) — the `place` action takes `tokens`: each an existing world actor with x, y in grid spaces (or map pixels) from the map's top-left corner, plus an optional token name, token image and hidden flag. `scene` picks the scene (it need not be active, so a fight can be set up before the players get there). Only the placed token changes, not the actor, so one actor can be placed several times as numbered tokens. Actors, images and positions are checked before anything is created; tokens Foundry silently rejects undo the whole call. `actorIds` with `placement` work as before.
+- **`manage-actors` place: tokens at exact positions on any scene** (#140) — the `place` action takes `tokens`: each an existing world actor with x, y in grid spaces (or map pixels) from the map's top-left corner, plus an optional token name, token image and hidden flag. `scene` picks the scene (it need not be active, so a fight can be set up before the players get there). Only the placed token changes, not the actor, so one actor can be placed several times as numbered tokens. Actors, images and positions are checked before anything is created (token images follow the same world-storage rule as scene images, and hex-grid scenes take pixel coordinates); tokens Foundry silently rejects undo the whole call. `actorIds` with `placement` work as before.
 
 - **Configurable listen address** (#136, #139) — set `FOUNDRY_BIND_ADDRESS` to choose the network interface the MCP server listens on, e.g. `127.0.0.1` so only the same machine can connect. Unset, it listens as before.
 
@@ -30,15 +30,15 @@
 
 ### Fixes
 
-- **Placed tokens ignored wildcard images and numbering** — `manage-actors` `place` built tokens straight from the actor's prototype token, so an actor set to random (wildcard) token images got the raw wildcard path, a broken image, and unlinked tokens set to append a number all got the same name. Tokens are now built the way Foundry builds them when an actor is dragged onto a scene, and several tokens of one actor placed in the same call get consecutive numbers.
+- **Placed tokens ignored wildcard images and numbering** (#144) — `manage-actors` `place` built tokens straight from the actor's prototype token, so an actor set to random (wildcard) token images got the raw wildcard path, a broken image, and unlinked tokens set to append a number all got the same name. Tokens are now built the way Foundry builds them when an actor is dragged onto a scene, and several tokens of one actor placed in the same call get consecutive numbers.
 
 - **Bridge port below 1024 was refused** (#142) — the module rejected a server port under 1024, which ruled out connecting through a TLS reverse proxy on port 443. Any port from 1 to 65535 is now accepted.
 
 ### Internal
 
-- **`formatItemDetails` adapter hook** (#133) — a system adapter can add system-specific fields to each item in `get-character`, such as skill ratings or weapon damage, so callers don't need a `get-character-entity` call per item. No built-in adapter uses it yet. An item's own id, name and type can't be overwritten, and an adapter error only drops that item's extra fields.
+- **`formatItemDetails` adapter hook** (#133, #135) — a system adapter can add system-specific fields to each item in `get-character`, such as skill ratings or weapon damage, so callers don't need a `get-character-entity` call per item. No built-in adapter uses it yet. An item's own id, name and type can't be overwritten, and an adapter error only drops that item's extra fields.
 
-- **Windows installer build** (#134) — the bundled Node.js is now unpacked with Windows' built-in `tar`, after a GitHub runner image update broke `Expand-Archive` under Windows PowerShell 5.1
+- **Windows installer build** (#134) — the bundled Node.js is now unpacked with Windows' built-in `tar`, after a GitHub runner image update broke `Expand-Archive` under Windows PowerShell 5.1.
 
 ## v0.8.6 (2026-11-04)
 
