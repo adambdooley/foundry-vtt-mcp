@@ -134,4 +134,73 @@ describe('placeTokens', () => {
     ).rejects.toThrow(/rejected 1 of 2 tokens/);
     expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('Token', ['tok0']);
   });
+
+  describe("built like Foundry's own drag and drop", () => {
+    /** An unlinked actor whose prototype uses a wildcard image and appends a number. */
+    function wildcardActor(scene: any) {
+      let calls = 0;
+      const actor = {
+        id: 'z1',
+        prototypeToken: {
+          toObject: () => ({ name: 'Zombie', texture: { src: 'tokens/zombie-*.webp' } }),
+        },
+        // Mimics Actor#getTokenDocument: picks a real image unless one is given, and numbers
+        // by counting tokens already on the scene (so a batch would repeat the number).
+        getTokenDocument: vi.fn(async (data: any, options: any) => {
+          calls++;
+          const onScene = options.parent.tokens.contents.length;
+          const doc = {
+            name: `Zombie (${onScene + 1})`,
+            texture: { src: data.texture?.src ?? `tokens/zombie-${calls}.webp` },
+          };
+          return { toObject: () => doc };
+        }),
+      };
+      (globalThis as any).game.actors = { get: (id: string) => (id === 'z1' ? actor : undefined) };
+      scene.tokens = { contents: [{ name: 'Zombie (1)' }] };
+      return actor;
+    }
+
+    it('resolves wildcard images and numbers each token in a batch', async () => {
+      const scene = makeScene('b', 'Swamp Path', true);
+      stubWorld([scene]);
+      const actor = wildcardActor(scene);
+
+      await access().placeTokens({
+        tokens: [
+          { actorId: 'z1', x: 1, y: 1 },
+          { actorId: 'z1', x: 2, y: 1 },
+          { actorId: 'z1', x: 3, y: 1, image: 'tokens/boss.webp' },
+        ],
+      });
+
+      const docs = scene.createEmbeddedDocuments.mock.calls[0][1];
+      expect(actor.getTokenDocument).toHaveBeenCalledWith({}, { parent: scene });
+      expect(docs.map((d: any) => d.texture.src)).toEqual([
+        'tokens/zombie-1.webp',
+        'tokens/zombie-2.webp',
+        'tokens/boss.webp',
+      ]);
+      // "Zombie (1)" is already on the scene; Foundry would call all three "Zombie (2)".
+      expect(docs.map((d: any) => d.name)).toEqual(['Zombie (2)', 'Zombie (3)', 'Zombie (4)']);
+      expect(docs.every((d: any) => d.actorId === 'z1')).toBe(true);
+    });
+
+    it('does the same for placement on the current scene', async () => {
+      const scene = makeScene('b', 'Swamp Path', true);
+      stubWorld([scene]);
+      wildcardActor(scene);
+      const a = access() as any;
+      a.calculateTokenPosition = () => ({ x: 0, y: 0 });
+
+      await a.addActorsToScene({ actorIds: ['z1', 'z1'], placement: 'grid', hidden: false });
+
+      const docs = scene.createEmbeddedDocuments.mock.calls[0][1];
+      expect(docs.map((d: any) => d.name)).toEqual(['Zombie (2)', 'Zombie (3)']);
+      expect(docs.map((d: any) => d.texture.src)).toEqual([
+        'tokens/zombie-1.webp',
+        'tokens/zombie-2.webp',
+      ]);
+    });
+  });
 });

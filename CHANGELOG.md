@@ -26,6 +26,8 @@
 
 ### Fixes
 
+- **Placed tokens ignored wildcard images and numbering** — `manage-actors` `place` built tokens straight from the actor's prototype token, so an actor set to random (wildcard) token images got the raw wildcard path, a broken image, and unlinked tokens set to append a number all got the same name. Tokens are now built the way Foundry builds them when an actor is dragged onto a scene, and several tokens of one actor placed in the same call get consecutive numbers.
+
 - **Bridge port below 1024 was refused** (#142) — the module rejected a server port under 1024, which ruled out connecting through a TLS reverse proxy on port 443. Any port from 1 to 65535 is now accepted.
 
 ### Internal
