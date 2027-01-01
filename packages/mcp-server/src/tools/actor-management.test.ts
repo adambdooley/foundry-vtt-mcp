@@ -113,3 +113,55 @@ describe('manage-actors update-items action', () => {
     expect(query).not.toHaveBeenCalled();
   });
 });
+
+describe('manage-actors place with tokens', () => {
+  it('forwards tokens with the default visibility applied', async () => {
+    const { tools, query } = makeTools();
+    await tools.handleManageActors({
+      action: 'place',
+      scene: 'Swamp Path',
+      hidden: true,
+      tokens: [
+        { actorId: 'z1', x: 3, y: 2, name: 'Zombie 1', image: 'tokens/zombie-1.webp' },
+        { actorId: 'z1', x: 4, y: 2, hidden: false },
+      ],
+    });
+    expect(query).toHaveBeenCalledWith('foundry-mcp-bridge.place-tokens', {
+      scene_identifier: 'Swamp Path',
+      units: 'grid',
+      tokens: [
+        {
+          actorId: 'z1',
+          x: 3,
+          y: 2,
+          name: 'Zombie 1',
+          image: 'tokens/zombie-1.webp',
+          hidden: true,
+        },
+        { actorId: 'z1', x: 4, y: 2, hidden: false },
+      ],
+    });
+  });
+
+  it('refuses mixing tokens with actorIds, scene without tokens, and unknown fields', async () => {
+    const { tools, query } = makeTools();
+    await expect(
+      tools.handleManageActors({
+        action: 'place',
+        actorIds: ['a'],
+        tokens: [{ actorId: 'a', x: 1, y: 1 }],
+      })
+    ).rejects.toThrow(/either "tokens" or "actorIds"/);
+    await expect(
+      tools.handleManageActors({ action: 'place', actorIds: ['a'], scene: 'X' })
+    ).rejects.toThrow(/go with "tokens"/);
+    await expect(
+      tools.handleManageActors({
+        action: 'place',
+        tokens: [{ actorId: 'a', x: 1, y: 1, img: 'x.webp' }],
+      })
+    ).rejects.toThrow();
+    await expect(tools.handleManageActors({ action: 'place', tokens: [] })).rejects.toThrow();
+    expect(query).not.toHaveBeenCalled();
+  });
+});

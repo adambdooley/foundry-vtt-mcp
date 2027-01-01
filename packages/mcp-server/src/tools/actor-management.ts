@@ -50,6 +50,9 @@ export class ActorManagementTools {
           '- "create": Create one or more actors of any type with arbitrary system data.\n' +
           '- "update": Update one or more existing actors by ID. Merges into existing system data.\n' +
           '- "delete": Permanently delete one or more actors by ID.\n' +
+          '- "place": Put existing world actors on a scene as tokens: by layout on the current scene,\n' +
+          '  or with "tokens" at exact grid positions on any scene, each with its own name, image and\n' +
+          '  visibility (e.g. hidden, numbered enemies before a fight).\n' +
           '- "update-items": Update embedded items on an actor by item ID.\n' +
           '- "delete-items": Delete embedded items from an actor by item ID.\n' +
           '- "describe": Return system-specific actor schema notes (actor types, item restrictions,\n' +
@@ -70,7 +73,7 @@ export class ActorManagementTools {
               ],
               description:
                 'Operation to perform: "create" / "update" / "delete" actors, ' +
-                '"place" existing world actors as tokens on the current scene, ' +
+                '"place" existing world actors as tokens on a scene, ' +
                 '"update-items" / "delete-items" for embedded items, ' +
                 'or "describe" to get system-specific schema notes.',
             },
@@ -171,7 +174,51 @@ export class ActorManagementTools {
             },
             hidden: {
               type: 'boolean',
-              description: 'For "place": create the tokens hidden from players. Defaults to false.',
+              description:
+                'For "place": create the tokens hidden from players (default for every token; a ' +
+                'token in "tokens" can override it). Defaults to false.',
+            },
+            scene: {
+              type: 'string',
+              description:
+                'For "place" with "tokens": scene ID or exact name to place them on, which need not be ' +
+                'the active scene. Defaults to the active scene.',
+            },
+            units: {
+              type: 'string',
+              enum: ['grid', 'pixels'],
+              description:
+                'For "place" with "tokens": units of x and y. "grid" (default) counts grid spaces from ' +
+                "the top-left corner of the map, so [3, 2] puts the token's top-left corner 3 spaces " +
+                'right and 2 down; "pixels" counts map image pixels.',
+            },
+            tokens: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 100,
+              description:
+                'For "place": tokens at exact positions, instead of actorIds and placement. The same ' +
+                'actor can appear several times (e.g. three zombies with images zombie-1..3).',
+              items: {
+                type: 'object',
+                properties: {
+                  actorId: { type: 'string', description: 'ID of an existing world actor' },
+                  x: { type: 'number', description: "Token's left edge" },
+                  y: { type: 'number', description: "Token's top edge" },
+                  name: {
+                    type: 'string',
+                    description: "Token name (default: the actor's prototype token name)",
+                  },
+                  image: {
+                    type: 'string',
+                    description:
+                      "Token image path relative to the Foundry Data folder (default: the actor's " +
+                      'token image). Only this token changes, not the actor.',
+                  },
+                  hidden: { type: 'boolean', description: 'Hidden from players' },
+                },
+                required: ['actorId', 'x', 'y'],
+              },
             },
             // ── update-items ─────────────────────────────────────────────────
             actorIdentifier: {
@@ -250,6 +297,14 @@ export class ActorManagementTools {
   // ── place ─────────────────────────────────────────────────────────────────
 
   private async handlePlace(args: any): Promise<any> {
+    if (args?.tokens !== undefined) return this.handlePlaceTokens(args);
+    if (args?.scene !== undefined || args?.units !== undefined) {
+      throw new Error(
+        '"scene" and "units" go with "tokens": give each token an actorId and x, y to place on a ' +
+          'specific scene'
+      );
+    }
+
     const schema = z.object({
       actorIds: z.array(z.string().min(1)).min(1),
       placement: z.enum(['random', 'grid', 'center']).default('random'),
@@ -270,6 +325,44 @@ export class ActorManagementTools {
       actorIds,
       placement,
       hidden,
+    });
+  }
+
+  private async handlePlaceTokens(args: any): Promise<any> {
+    if (args.actorIds !== undefined || args.placement !== undefined) {
+      throw new Error('Use either "tokens" or "actorIds" with "placement", not both');
+    }
+    const schema = z.object({
+      scene: z.string().min(1).optional(),
+      units: z.enum(['grid', 'pixels']).default('grid'),
+      hidden: z.boolean().default(false),
+      tokens: z
+        .array(
+          z
+            .object({
+              actorId: z.string().min(1),
+              x: z.number(),
+              y: z.number(),
+              name: z.string().min(1).optional(),
+              image: z.string().min(1).optional(),
+              hidden: z.boolean().optional(),
+            })
+            .strict()
+        )
+        .min(1)
+        .max(100),
+    });
+    const { scene, units, hidden, tokens } = schema.parse(args);
+
+    this.logger.info('Placing tokens at positions', {
+      scene: scene ?? '(active)',
+      count: tokens.length,
+    });
+
+    return await this.foundryClient.query('foundry-mcp-bridge.place-tokens', {
+      scene_identifier: scene,
+      units,
+      tokens: tokens.map(t => ({ ...t, hidden: t.hidden ?? hidden })),
     });
   }
 
