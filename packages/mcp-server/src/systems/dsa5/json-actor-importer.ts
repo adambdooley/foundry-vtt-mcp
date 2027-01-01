@@ -1,9 +1,8 @@
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import { z } from 'zod';
 import { FoundryClient } from '../../foundry-client.js';
 import { Logger } from '../../logger.js';
 import { ErrorHandler } from '../../utils/error-handler.js';
+import { extractPayload } from '../../utils/json-payload.js';
 
 export interface DSA5JsonActorImporterOptions {
   foundryClient: FoundryClient;
@@ -985,61 +984,8 @@ const sanitizeActorPayload = (payload: JsonRecord): JsonRecord => {
   return actorData;
 };
 
-export const MAX_PAYLOAD_FILE_SIZE = 10 * 1024 * 1024;
-const ALLOWED_PAYLOAD_FILE_EXTENSIONS = new Set(['.json', '.tdc']);
-
-export const extractPayload = async (
-  jsonPayload: unknown,
-  filePath: string | undefined
-): Promise<JsonRecord> => {
-  let parsed: unknown = jsonPayload;
-
-  if (!parsed && filePath) {
-    const extension = path.extname(filePath).toLowerCase();
-    if (!ALLOWED_PAYLOAD_FILE_EXTENSIONS.has(extension)) {
-      throw new Error('Payload file must use a .json or .tdc extension.');
-    }
-
-    let size: number;
-    try {
-      ({ size } = await fs.stat(filePath));
-    } catch {
-      throw new Error('Payload file could not be read.');
-    }
-    if (size > MAX_PAYLOAD_FILE_SIZE) {
-      throw new Error(
-        `Payload file exceeds the ${MAX_PAYLOAD_FILE_SIZE / 1024 / 1024} MB size limit.`
-      );
-    }
-
-    let content: string;
-    try {
-      content = await fs.readFile(filePath, 'utf8');
-    } catch {
-      throw new Error('Payload file could not be read.');
-    }
-
-    try {
-      parsed = JSON.parse(content);
-    } catch {
-      throw new Error('Payload is not valid JSON.');
-    }
-  }
-
-  if (typeof parsed === 'string') {
-    try {
-      parsed = JSON.parse(parsed);
-    } catch {
-      throw new Error('Payload is not valid JSON.');
-    }
-  }
-
-  if (!isRecord(parsed)) {
-    throw new Error('Payload must resolve to a JSON object.');
-  }
-
-  return parsed;
-};
+/** File types a DSA5 payload may come in: Foundry JSON, or Dark Aid's .tdc export. */
+export const DSA5_PAYLOAD_EXTENSIONS = ['.json', '.tdc'];
 
 interface ResolvedItemsResult {
   items: JsonRecord[];
@@ -1149,7 +1095,7 @@ export class DSA5JsonActorImporter {
     try {
       await this.assertDsa5World();
 
-      const payload = await extractPayload(jsonPayload, filePath);
+      const payload = await extractPayload(jsonPayload, filePath, DSA5_PAYLOAD_EXTENSIONS);
       const normalizedPayload = normalizeInputKeys(payload);
       const validation = validateImportPayload(normalizedPayload);
 

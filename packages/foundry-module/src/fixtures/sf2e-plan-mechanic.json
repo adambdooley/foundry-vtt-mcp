@@ -1,0 +1,83 @@
+{
+  "name": "Kix Tannerwhisk",
+  "level": 1,
+  "xp": 0,
+  "heroPoints": 1,
+  "credits": 12,
+  "ancestry": "ysoki",
+  "heritage": "deep-ysoki",
+  "background": "combat-engineer",
+  "class": "mechanic",
+  "choices": {
+    "exocortex": {
+      "exocortex": "turret"
+    }
+  },
+  "boosts": {
+    "ancestry": ["con"],
+    "background": ["int", "wis"],
+    "levels": {
+      "1": ["int", "dex", "con", "wis"]
+    }
+  },
+  "skillSteps": {
+    "computers": 1,
+    "crafting": 1,
+    "acrobatics": 1,
+    "arcana": 1,
+    "medicine": 1,
+    "piloting": 1,
+    "society": 1,
+    "stealth": 1,
+    "thievery": 1
+  },
+  "loreSteps": {
+    "Warfare Lore": 1
+  },
+  "feats": [
+    {
+      "slug": "tinkering-fingers",
+      "group": "ancestry",
+      "level": 1
+    },
+    {
+      "slug": "shielded-turret",
+      "group": "class",
+      "level": 1
+    }
+  ],
+  "spellcasting": {},
+  "spells": [],
+  "items": [
+    {
+      "slug": "laser-pistol",
+      "quantity": 1,
+      "equipped": true,
+      "held": "primary",
+      "grade": "commercial"
+    },
+    {
+      "slug": "battery-commercial",
+      "quantity": 2,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "carbon-skin",
+      "quantity": 1,
+      "equipped": true,
+      "held": null,
+      "grade": "commercial",
+      "upgrades": ["thermal-capacitor-commercial"]
+    },
+    {
+      "slug": "comm-unit",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    }
+  ],
+  "customItems": []
+}

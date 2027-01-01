@@ -1,0 +1,150 @@
+{
+  "name": "Test Soldier",
+  "level": 4,
+  "xp": 50,
+  "heroPoints": null,
+  "hpCurrent": null,
+  "focusCurrent": null,
+  "credits": 2970,
+  "upb": 0,
+  "ancestry": "vesk",
+  "heritage": "briskwander-vesk",
+  "background": "trooper",
+  "class": "soldier",
+  "choices": {
+    "soldier-fighting-style": {
+      "fightingStyle": "armor-storm"
+    }
+  },
+  "boosts": {
+    "ancestry": ["wis"],
+    "background": ["str", "con"],
+    "levels": {
+      "1": ["con", "dex", "str", "cha"]
+    }
+  },
+  "skillSteps": {
+    "acrobatics": 1,
+    "medicine": 1,
+    "stealth": 1,
+    "athletics": 2
+  },
+  "loreSteps": {},
+  "feats": [
+    {
+      "slug": "fearless",
+      "group": "ancestry",
+      "level": 1
+    },
+    {
+      "slug": "quick-swap",
+      "group": "class",
+      "level": 1
+    },
+    {
+      "slug": "shot-on-the-run",
+      "group": "class",
+      "level": 2
+    },
+    {
+      "slug": "automatic-knowledge",
+      "group": "skill",
+      "level": 2
+    },
+    {
+      "slug": "fleet",
+      "group": "general",
+      "level": 3
+    },
+    {
+      "slug": "menacing-laughter",
+      "group": "class",
+      "level": 4
+    },
+    {
+      "slug": "powerful-leap",
+      "group": "skill",
+      "level": 4
+    }
+  ],
+  "spells": [],
+  "items": [
+    {
+      "slug": "plasma-doshko",
+      "quantity": 1,
+      "equipped": true,
+      "held": "both",
+      "grade": "advanced"
+    },
+    {
+      "slug": "machine-gun",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": "advanced"
+    },
+    {
+      "slug": "arc-emitter",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": "tactical"
+    },
+    {
+      "slug": "veskarium-imperial-plate",
+      "quantity": 1,
+      "equipped": true,
+      "held": null,
+      "grade": "tactical"
+    },
+    {
+      "slug": "battery-commercial",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "battery-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "jetpack-commercial",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "smoke-grenade-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "frag-grenade-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "medpatch-tactical",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "medpatch-commercial",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    }
+  ]
+}

@@ -5,13 +5,20 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyResolvedItemOverrides,
   detectDSA5ImportFormat,
-  extractPayload,
-  MAX_PAYLOAD_FILE_SIZE,
+  DSA5_PAYLOAD_EXTENSIONS,
   mapCustomDsa5Payload,
   mapOptolithLikePayload,
   normalizeInputKeys,
   validateImportPayload,
 } from './json-actor-importer.js';
+import {
+  extractPayload as extractAnyPayload,
+  MAX_PAYLOAD_FILE_SIZE,
+} from '../../utils/json-payload.js';
+
+/** The payload as the DSA5 importer reads it. */
+const extractPayload = (jsonPayload: unknown, filePath: string | undefined) =>
+  extractAnyPayload(jsonPayload, filePath, DSA5_PAYLOAD_EXTENSIONS);
 
 const temporaryDirectories: string[] = [];
 

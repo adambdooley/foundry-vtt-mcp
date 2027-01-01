@@ -1,0 +1,108 @@
+{
+  "name": "Ishkar Vane",
+  "level": 5,
+  "xp": 0,
+  "heroPoints": 1,
+  "credits": 40,
+  "ancestry": "kasatha",
+  "heritage": "stellar-nomad-kasatha",
+  "background": "athlete",
+  "class": "solarian",
+  "choices": {},
+  "boosts": {
+    "ancestry": ["dex"],
+    "background": ["str", "con"],
+    "levels": {
+      "1": ["str", "dex", "con", "wis"],
+      "5": ["str", "dex", "con", "int"]
+    }
+  },
+  "skillSteps": {
+    "athletics": 2,
+    "acrobatics": 2,
+    "intimidation": 1,
+    "survival": 1,
+    "piloting": 1,
+    "stealth": 1,
+    "society": 1
+  },
+  "loreSteps": {
+    "Sports Lore": 1
+  },
+  "feats": [
+    {
+      "slug": "natural-grace",
+      "group": "ancestry",
+      "level": 1
+    },
+    {
+      "slug": "binaric-assault",
+      "group": "class",
+      "level": 1
+    },
+    {
+      "slug": "eclipse-strike",
+      "group": "class",
+      "level": 2
+    },
+    {
+      "slug": "quick-jump",
+      "group": "skill",
+      "level": 2
+    },
+    {
+      "slug": "toughness",
+      "group": "general",
+      "level": 3
+    },
+    {
+      "slug": "supernova",
+      "group": "class",
+      "level": 4
+    },
+    {
+      "slug": "rapid-mantel",
+      "group": "skill",
+      "level": 4
+    },
+    {
+      "slug": "commanding-height",
+      "group": "ancestry",
+      "level": 5
+    }
+  ],
+  "spellcasting": {},
+  "spells": [],
+  "items": [
+    {
+      "slug": "freebooter-armor",
+      "quantity": 1,
+      "equipped": true,
+      "held": null,
+      "grade": "tactical",
+      "upgrades": ["force-field-commercial"]
+    },
+    {
+      "slug": "laser-pistol",
+      "quantity": 1,
+      "equipped": false,
+      "held": null,
+      "grade": "commercial"
+    },
+    {
+      "slug": "battery-commercial",
+      "quantity": 2,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    },
+    {
+      "slug": "medpatch-commercial",
+      "quantity": 3,
+      "equipped": false,
+      "held": null,
+      "grade": null
+    }
+  ],
+  "customItems": []
+}
