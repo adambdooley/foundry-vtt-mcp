@@ -5789,6 +5789,43 @@ export class FoundryDataAccess {
   }
 
   /**
+   * Token data for placing an actor, built the way Foundry builds it when an actor is dragged
+   * onto a scene (Actor#getTokenDocument): a wildcard token image is resolved to one real
+   * image, and unlinked tokens get Foundry's number or adjective when the prototype asks for
+   * it. Foundry numbers by counting the tokens already on the scene, so `batchNames` keeps
+   * several tokens of one actor placed in the same call from getting the same number.
+   */
+  private async buildPlacedTokenData(
+    actor: any,
+    scene: any,
+    batchNames: Set<string>,
+    image?: string
+  ): Promise<any> {
+    let doc: any;
+    if (typeof actor.getTokenDocument === 'function') {
+      const data = image ? { texture: { src: image } } : {};
+      doc = (await actor.getTokenDocument(data, { parent: scene })).toObject();
+    } else {
+      doc = actor.prototypeToken.toObject();
+      if (image) doc.texture = { ...(doc.texture ?? {}), src: image };
+    }
+    doc.actorId = actor.id;
+
+    const numbered = /^(.*) \((\d+)\)$/.exec(doc.name ?? '');
+    if (numbered && batchNames.has(doc.name)) {
+      const onScene = new Set(
+        (scene.tokens?.contents ?? scene.tokens ?? []).map((tok: any) => tok.name)
+      );
+      let n = Number(numbered[2]);
+      let name = doc.name;
+      while (batchNames.has(name) || onScene.has(name)) name = `${numbered[1]} (${++n})`;
+      doc.name = name;
+    }
+    batchNames.add(doc.name);
+    return doc;
+  }
+
+  /**
    * Add actors to the current scene as tokens
    */
   async addActorsToScene(
@@ -5819,6 +5856,7 @@ export class FoundryDataAccess {
     try {
       const tokenData: any[] = [];
       const errors: string[] = [];
+      const batchNames = new Set<string>();
 
       for (const actorId of placement.actorIds) {
         try {
@@ -5828,7 +5866,7 @@ export class FoundryDataAccess {
             continue;
           }
 
-          const tokenDoc = (actor as any).prototypeToken.toObject();
+          const tokenDoc = await this.buildPlacedTokenData(actor, scene, batchNames);
           const position = this.calculateTokenPosition(
             placement.placement,
             scene,
@@ -5919,25 +5957,22 @@ export class FoundryDataAccess {
       const units = options.units ?? 'grid';
 
       const checkedImages = new Set<string>();
+      const batchNames = new Set<string>();
       const docs: any[] = [];
       for (const [i, t] of options.tokens.entries()) {
         const actor = (game.actors as any).get(t.actorId);
         if (!actor) throw new Error(`Token ${i + 1}: actor ${t.actorId} not found`);
         const [x, y] = this.toCanvasPoint(scene, units, [t.x, t.y]);
-        const doc = actor.prototypeToken.toObject();
-        if (doc.texture?.src?.startsWith?.('http')) doc.texture.src = null;
-        doc.actorId = actor.id;
+        if (t.image && !checkedImages.has(t.image)) {
+          await this.loadImageSize(t.image, `token ${i + 1} image`);
+          checkedImages.add(t.image);
+        }
+        const doc = await this.buildPlacedTokenData(actor, scene, batchNames, t.image);
+        if (!t.image && doc.texture?.src?.startsWith?.('http')) doc.texture.src = null;
         doc.x = x;
         doc.y = y;
         if (t.name) doc.name = t.name;
         if (t.hidden !== undefined) doc.hidden = t.hidden;
-        if (t.image) {
-          if (!checkedImages.has(t.image)) {
-            await this.loadImageSize(t.image, `token ${i + 1} image`);
-            checkedImages.add(t.image);
-          }
-          doc.texture = { ...(doc.texture ?? {}), src: t.image };
-        }
         docs.push(doc);
       }
 
@@ -8669,7 +8704,7 @@ export class FoundryDataAccess {
   /** True when the scene uses one of the four hex grid types. */
   private sceneHasHexGrid(scene: any): boolean {
     const type = scene.grid?.type ?? scene._source?.grid?.type;
-    const types = (CONST as any).GRID_TYPES;
+    const types = (globalThis as any).CONST?.GRID_TYPES;
     if (type === undefined || types?.SQUARE === undefined) return false;
     return type !== types.SQUARE && type !== types.GRIDLESS;
   }
