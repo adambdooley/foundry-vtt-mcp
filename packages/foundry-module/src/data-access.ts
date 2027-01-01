@@ -9,11 +9,11 @@ import {
 } from './sf2e-character-builder.js';
 import { exportSf2eCharacter, type Sf2eExportResult } from './sf2e-character-exporter.js';
 
-// The same five characters foundry.utils.escapeHTML replaces in v14, kept local because
-// that helper isn't confirmed in v13, this module's minimum.
 /** Where a Starfinder 2e build keeps the copy of an actor it changes, until it is done. */
 export const SF2E_BACKUP_FOLDER = 'sf2e builder backups';
 
+// The same five characters foundry.utils.escapeHTML replaces in v14, kept local because
+// that helper isn't confirmed in v13, this module's minimum.
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -9170,6 +9170,19 @@ export class FoundryDataAccess {
       actorIdentifier: request.actorIdentifier,
       mode: !actor ? 'create' : request.replace ? 'replace' : 'fill',
     });
+    // A replace deletes every item of the actor first: check and audit that as a delete.
+    if (actor && request.replace) {
+      const deleteCheck = permissionManager.checkWritePermission('deleteData', {
+        targetIds: [actor.id],
+      });
+      if (!deleteCheck.allowed) {
+        throw new Error(`${ERROR_MESSAGES.ACCESS_DENIED}: ${deleteCheck.reason}`);
+      }
+      permissionManager.auditPermissionCheck('deleteData', deleteCheck, {
+        actorIdentifier: request.actorIdentifier,
+        mode: 'replace',
+      });
+    }
 
     // One build per actor at a time: a retry after a timeout while the first build (or its
     // restore) still runs would otherwise fight it over the same items.

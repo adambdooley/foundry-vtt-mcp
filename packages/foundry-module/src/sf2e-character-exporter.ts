@@ -2,7 +2,7 @@
  * Starfinder 2e (sf2e system) character exporter: the reverse of the character builder.
  *
  * Reads an existing character actor and writes the build plan that rebuilds it with
- * sf2e-build-character (see sf2e-character-builder.ts for the format). It only reads: no
+ * sf2e-character build (see sf2e-character-builder.ts for the format). It only reads: no
  * document is created, changed or opened.
  *
  * Every plan field comes from the actor's source data and its items, in the builder's own
@@ -1197,7 +1197,7 @@ export async function exportSf2eCharacter(actor: any): Promise<Sf2eExportResult>
   }
   if (!report.ok) {
     result.warnings.push(
-      `sf2e-build-character would refuse this plan as it is: ${report.problems.length} ` +
+      `sf2e-character build would refuse this plan as it is: ${report.problems.length} ` +
         'problem(s), also in check.problems. The plan is still the whole character; these ' +
         'are usually things on the character that break the rules the builder checks. Fix ' +
         `them on the character or in the plan before rebuilding: ${report.problems.join('; ')}`
